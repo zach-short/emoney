@@ -23,7 +23,7 @@ written.**
   after Zach pushes.
 - **A retraction first.** The session's first two "smoke loads" went through
   `.claude/launch.json` → `emoney-frontend`, whose relative `cd frontend` resolved against the
-  **primary checkout**. `lsof -a -p <pid> -d cwd` showed `/Users/zachshort/Projects/emoney/frontend`.
+  **primary checkout**. `lsof -a -p <pid> -d cwd` showed `/Users/zachshort/Developer/zach-short/emoney/frontend`.
   So they ran `main`, not Phase 1, and nothing they showed is evidence for this phase. The only
   thing they left behind was a regenerated, gitignored `frontend/next-env.d.ts` in the primary
   checkout.

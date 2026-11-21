@@ -169,7 +169,7 @@ cmd_help() {
 
 cmd_shell() {
   cat <<'EOF'
-emoney() { "$HOME/Projects/emoney/scripts/emoney" "$@"; }
+emoney() { "$HOME/Developer/zach-short/emoney/scripts/emoney" "$@"; }
 
 _emoney_complete() {
   local -a subcmds
