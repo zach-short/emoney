@@ -6,7 +6,7 @@ Before scoping, planning or building a feature, read `docs/AGENT-PRACTICES.md` (
 
 ## Rules that get broken
 
-- **Never run `git commit`, `git push`, `git add -A` or `git add .`.** Several sessions share this checkout and only Zach knows which uncommitted file belongs to which. When work is ready: run `git status --short`, then print exactly two copyable `bash` blocks: `git add` naming the exact files this session touched, then `git commit` naming those same files with a short all-lowercase message. Never add a `Co-Authored-By:` trailer or a "Generated with" line, on a commit or a pull request.
+- **Never run `git add -A` or `git add .`.** Several sessions share this checkout and only Zach knows which uncommitted file belongs to which. When work is ready and the gates are green: run `git status --short`, stage the exact files this session touched by name, commit them with a short all-lowercase message, then push. Never add a `Co-Authored-By:` trailer or a "Generated with" line, on a commit or a pull request.
 - **Run frontend gates from `frontend/`.** There is no root `package.json`.
 - **Read `gofmt`'s output, not its exit code.** The gate is `test -z "$(gofmt -l .)"`. `backend/models/roomModel.go` is listed as unformatted (2026-09-16).
 - **A green local `bun run build` can be wrong with no tell.** With the API env vars unset (normal locally) it bakes `localhost:8080` into the bundle. Verify on the deployed site, or run locally with `scripts/emoney dev`.
