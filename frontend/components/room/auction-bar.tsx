@@ -79,13 +79,6 @@ const AuctionBar = ({
       }
     : stored;
 
-  // Every deed in the room, by id. The lots stay assigned to the kicked player
-  // for the length of the auction -- clearing them would put them in the Bank's
-  // for-sale list at face price while they were still being bid on -- so both
-  // the open lot and the queue resolve out of `players[].properties`, which the
-  // room fetch already carries. `availableProperties` is folded in as well so
-  // that a deed which has somehow reached the Bank still renders with a name
-  // rather than disappearing.
   const deeds = new Map<string, Property>();
   for (const property of availableProperties ?? []) {
     deeds.set(property?.id, property);
@@ -134,17 +127,9 @@ const AuctionBar = ({
         <DrawerTitle className={`${josephinBold.className} px-4 pb-2 text-white`}>
           {lot?.name ? `${lot.name} — up for auction` : "Up for auction"}
         </DrawerTitle>
-        {/* Radix warns on a dialog with no description, and every drawer in
-            this app is currently missing one. This one is not, because it was
-            written after the warning was read rather than before; the other
-            four are a separate job and not this change's to fold in. */}
         <DrawerDescription className={`sr-only`}>
           Bid on the open lot, or -- as the Banker -- close it.
         </DrawerDescription>
-        {/* Keyed on the lot, so advancing to the next deed gives the panel a
-            fresh instance instead of carrying a half-typed bid and an open
-            confirm across the hammer. Both ids, because a deed can be the open
-            lot of two different auctions. */}
         <AuctionPanel
           key={`${auction.kickedPlayerId}:${auction.propertyId}`}
           auction={auction}

@@ -136,10 +136,6 @@ export const roomApi = {
     ),
   checkExistingRoom: (code: string) =>
     apiRequest<{ exists: boolean }>("get", `${ROOM(code)}/exists`),
-  // The inbox read: every PENDING offer this player made or was made to
-  // (`controllers.GetPendingOffers`). Fetched on mount and again on every
-  // websocket message, so a reload mid-offer and a dropped frame both find
-  // the offer where it lives, in Mongo.
   getOffers: (code: string, playerId: string) =>
     apiRequest<{ offers: Offer[] }>(
       "get",
@@ -159,11 +155,6 @@ export const playerApi = {
       ROOM_PLAYER(code, playerId),
     ),
 
-  // These three call an empty stub handler on the backend
-  // (`backend/controllers/propertyControllers.go:15-17` -- `MortgageProperty`,
-  // `AddProperty` and `RemoveProperty` all have an empty body, no response at
-  // all) and nothing in the frontend calls them (grepped 2026-09-17). `unknown`
-  // rather than a guessed shape, because there is no real contract yet.
   addProperty: (code: string, playerId: string, propertyId: string) =>
     apiRequest<unknown>("post", PLAYER_PROPERTY(code, playerId, propertyId)),
 

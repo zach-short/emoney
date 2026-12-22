@@ -31,10 +31,6 @@ import (
 // `go test -race` is one gate here. The recovered panic is the other, and it
 // fires without -race, because gorilla's own check is not a data-race detector.
 
-// writeStorm is one goroutine's worth of concurrent writing: it runs body
-// iterations times and reports the first panic it recovers, so a
-// "concurrent write to websocket connection" surfaces as a test failure
-// instead of taking the test binary down with it.
 func writeStorm(wg *sync.WaitGroup, panics chan<- interface{}, iterations int, body func()) {
 	wg.Add(1)
 	go func() {
@@ -65,9 +61,6 @@ func TestConcurrentWritesToOneClientNeverRaceTheConnWriter(t *testing.T) {
 	rm := NewRoomManager()
 	clients := make([]*Client, clientN)
 	for i, pair := range pairs {
-		// Live, not killed: a dead conn proves nothing about the writer state
-		// this test exists to protect. wsPairs drains each client side into a
-		// buffered channel, so these writes never block on a full socket.
 		clients[i] = &Client{Conn: pair.server, Room: room, PlayerID: "player", PlayerName: "Tester"}
 		rm.AddClient(clients[i])
 	}
@@ -75,8 +68,6 @@ func TestConcurrentWritesToOneClientNeverRaceTheConnWriter(t *testing.T) {
 	var wg sync.WaitGroup
 	panics := make(chan interface{}, fanOutN+clientN)
 
-	// The fan-out goroutines: several players' money actions landing at once,
-	// each writing to all four conns.
 	for i := 0; i < fanOutN; i++ {
 		writeStorm(&wg, panics, iterations, func() {
 			rm.Broadcast(room, Message{
@@ -86,8 +77,6 @@ func TestConcurrentWritesToOneClientNeverRaceTheConnWriter(t *testing.T) {
 		})
 	}
 
-	// The reply goroutines: handler.go's ERROR path, writing back on one
-	// player's own conn while every fan-out above is writing to that same conn.
 	for i := range clients {
 		client := clients[i]
 		writeStorm(&wg, panics, iterations, func() {
@@ -102,10 +91,6 @@ func TestConcurrentWritesToOneClientNeverRaceTheConnWriter(t *testing.T) {
 		t.Fatalf("a write panicked: %v", r)
 	}
 
-	// Nothing should have been pruned: every conn is live and every write
-	// succeeded. A conn whose frames got interleaved by a concurrent writer
-	// fails its next write, so a shortfall here is the same bug reported from
-	// the other side.
 	rm.mu.RLock()
 	remaining := len(rm.clients[room])
 	rm.mu.RUnlock()
@@ -122,8 +107,6 @@ func TestClientWriteJSONDeliversThroughTheLock(t *testing.T) {
 	client := &Client{Conn: pairs[0].server, Room: room, PlayerID: "solo", PlayerName: "Solo"}
 	rm.AddClient(client)
 
-	// Both write paths, in the order a player would see them: the fan-out from
-	// somebody's action, then an ERROR reply on this player's own conn.
 	rm.Broadcast(room, Message{
 		Type:    "TRANSFER",
 		Payload: map[string]interface{}{"notification": "delivered by broadcast"},

@@ -7,7 +7,6 @@ import { MdArrowBackIos } from "react-icons/md";
 
 interface p {
   properties?: Property[];
-  // player?: Player;
   offer: OfferNoID;
   updateOffer: (
     key: keyof OfferNoID,
@@ -18,7 +17,6 @@ interface p {
 
 const MakeOfferProperties = ({
   properties = [],
-  // player,
   offer,
   type,
   updateOffer,
@@ -102,8 +100,6 @@ const MakeOfferProperties = ({
                   />
                   <div className="absolute bottom-0 left-0 right-0 bg-black bg-opacity-50 p-2 text-center">
                     <span className={`text-lg ${numeralFace}`}>
-                      {/* D2: the selected card's red/green says which way this
-                          deed is moving, so the sign says it too. */}
                       {isPropertySelected(property.id) &&
                         (type === "offer" ? "\u2212" : "+")}
                       {formatMoney(property?.price)}

@@ -51,23 +51,6 @@ func (rm *RoomManager) RemoveClient(client *Client) {
 	}
 }
 
-// SeatClient records which player a connection belongs to, under the same lock
-// that guards the room map.
-//
-// PlayerID and PlayerName are written exactly once per connection, by that
-// connection's own reader goroutine when its JOIN succeeds. Until
-// CloseClientByPlayerID existed nothing else ever read them, and an
-// unsynchronized assignment in handler.go was safe. It is not any more: a kick
-// scans every client in a room for a PlayerID from the *kicking* player's
-// goroutine, and an unsynchronized read of a string against a concurrent write
-// to it is a data race - two words, pointer and length, that the runtime is
-// entitled to let tear. rm.mu already orders "who is in this room"; this puts
-// "who this connection is" under the same lock rather than giving Client a
-// second mutex beside writeMu.
-//
-// The owning goroutine may still read its own client.PlayerID and PlayerName
-// without the lock, because it is the only writer - which is what handler.go's
-// disconnect defer does when it broadcasts PLAYER_LEFT.
 func (rm *RoomManager) SeatClient(client *Client, playerID, playerName string) {
 	rm.mu.Lock()
 	defer rm.mu.Unlock()
@@ -75,14 +58,6 @@ func (rm *RoomManager) SeatClient(client *Client, playerID, playerName string) {
 	client.PlayerName = playerName
 }
 
-// roomClients returns the clients in room at this instant, copied out under
-// the read lock so that the caller can do its network I/O without it. The
-// lock is released by defer, so nothing that panics on the way out - nothing
-// in here can, but Broadcast's fan-out used to sit inside this scope - leaves
-// rm.mu read-locked for good, which would be the same process-wide stall a
-// dead socket used to cause, with no TCP timeout to end it. A *Client copied
-// here stays a valid pointer after its own goroutine removes it from the map;
-// the worst case is one failed write to a closed conn.
 func (rm *RoomManager) roomClients(room string) []*Client {
 	rm.mu.RLock()
 	defer rm.mu.RUnlock()
@@ -116,27 +91,6 @@ func (rm *RoomManager) roomClientsSeatedAs(room, playerID string) []*Client {
 	return clients
 }
 
-// Broadcast is the single fan-out point for every room message. It refuses to
-// send a message whose "notification" field is present but empty (or present
-// and not a string). Every websocket money handler in this package builds a
-// human-readable notification string as its last step before calling
-// Broadcast; board item 3 is what happens when a handler's own branching
-// forgets to fill that string in - the FREE_PARKING message went out with
-// notification "" for money that never moved, and every client in the room
-// toasted blank text. That specific hole is closed in freeParking, but
-// nothing stopped the next handler from reproducing it, because nothing
-// checked the string ever got written. This is that check, at the one place
-// every broadcast already passes through.
-//
-// A payload that never promises a notification at all - it has no
-// "notification" key - is a different contract and is not this guard's
-// concern; it is broadcast unchanged. Refusal is silent to the room (a
-// dropped broadcast never reaches the frontend's ERROR toast - there is no
-// path from here to there) and loud in the server log, on the theory that
-// this case should not occur in practice - freeParking's own validation
-// already prevents it - so the only audience for a rejection is whoever
-// reads the backend log looking for why a handler's next-handler-copy of the
-// same mistake produced silence instead of a bad toast.
 func (rm *RoomManager) Broadcast(room string, message Message) {
 	if empty, hasField := emptyNotification(message.Payload); hasField && empty {
 		log.Printf("Broadcast refused for room %s: %s payload has an empty or non-string notification", room, message.Type)
@@ -177,13 +131,6 @@ func (rm *RoomManager) Broadcast(room string, message Message) {
 	// process dies.
 	var dead []*Client
 	for _, client := range rm.roomClients(room) {
-		// Client.WriteJSON, not client.Conn.WriteJSON: nothing here orders
-		// access to any one conn's writer. Two broadcasts to the same room
-		// write to the same conns at once, and so does handler.go's ERROR
-		// reply on a player's own conn. The per-client lock is what keeps one
-		// goroutine at a time inside gorilla's writer, and the deadline it
-		// arms is what keeps that goroutine from staying there - see the
-		// Client doc comment in types.go.
 		if err := client.WriteJSON(message); err != nil {
 			client.Conn.Close()
 			dead = append(dead, client)
@@ -196,8 +143,6 @@ func (rm *RoomManager) Broadcast(room string, message Message) {
 
 	rm.mu.Lock()
 	defer rm.mu.Unlock()
-	// Re-checked: RemoveClient can empty the room and drop the key entirely
-	// between the two locks.
 	if clients, ok := rm.clients[room]; ok {
 		for _, client := range dead {
 			delete(clients, client)
@@ -255,10 +200,6 @@ func (rm *RoomManager) Broadcast(room string, message Message) {
 // Mongo and their inbox fetches it when they are back. Callers log the count.
 func (rm *RoomManager) SendTo(room, playerID string, message Message) int {
 	if playerID == "" {
-		// Every connection carries PlayerID "" from the upgrade until its JOIN
-		// succeeds, so matching on it would send a private message to every
-		// unseated conn in the room. There is no player whose id is the empty
-		// string. Same guard, same reason, as CloseClientByPlayerID.
 		return 0
 	}
 	if empty, hasField := emptyNotification(message.Payload); hasField && empty {
@@ -320,9 +261,6 @@ func (rm *RoomManager) SendTo(room, playerID string, message Message) int {
 // mechanism this depends on.
 func (rm *RoomManager) CloseClientByPlayerID(room, playerID string) int {
 	if playerID == "" {
-		// Every connection carries PlayerID "" from the upgrade until its JOIN
-		// succeeds, so matching on it would close every unseated conn in the
-		// room. There is no player whose id is the empty string.
 		return 0
 	}
 
@@ -343,15 +281,6 @@ func (rm *RoomManager) CloseClientByPlayerID(room, playerID string) int {
 	return len(targets)
 }
 
-// emptyNotification reports whether payload carries a "notification" field
-// and, if so, whether that field is empty (hasField distinguishes "no such
-// key" from "key present with a zero value"). It recognizes the two payload
-// shapes the broadcast sites in this package actually build -
-// map[string]interface{} (every websocketManager.go handler and
-// PLAYER_JOINED) and map[string]string (PLAYER_LEFT) - and treats any other
-// payload shape, including a bare string like the ones the ERROR path writes
-// directly with WriteJSON rather than through Broadcast, as not having the
-// field at all: nothing to refuse.
 func emptyNotification(payload interface{}) (empty bool, hasField bool) {
 	switch p := payload.(type) {
 	case map[string]interface{}:
@@ -504,21 +433,6 @@ func (rm *RoomManager) handleTransfer(client *Client, message Message) error {
 	return nil
 }
 
-// freeParkingRejection is board row 16's decision at the Free Parking pot: a
-// removed player may not move money. Both arms of this handler are the actor
-// acting on their own balance - ADD pays into the pot out of their own money,
-// REMOVE takes the pot into it - so the player named in the payload is the one
-// moving the money and this is the "may not act" half of the rule. There is no
-// second question here about who is being acted upon; the pot is not a player.
-//
-// Pure, and taking a player already read rather than reading one itself, for
-// the reason transferRejection gives (controllers/transferControllers.go):
-// config.DB is a nil *mongo.Database in a test binary, so a rule written inline
-// inside the transaction below is a rule no test on this machine can reach.
-//
-// The amount floor is deliberately not here. It is a fact about the payload, so
-// it sits above the first database call where it costs no round trip; this
-// function only decides what the player document says.
 func freeParkingRejection(player models.Player) error {
 	if !player.IsActive {
 		return errors.New("a removed player cannot use free parking")
@@ -588,20 +502,11 @@ func (rm *RoomManager) freeParking(client *Client, message Message) error {
 		return errors.New("invalid payload: expected string for freeParkingType")
 	}
 
-	// Validated here, above controllers.GetPlayer, for the same two reasons
-	// handleBankTransaction hoists its transactionType switch: an unrecognized
-	// value costs no database round trip, and the rejection is reachable in a
-	// test (config.DB is nil in a test binary, so anything past this point
-	// panics instead of erroring).
 	switch actionType {
 	case "ADD", "REMOVE":
-		// valid - the transaction below switches on these same two values
 	default:
 		return fmt.Errorf("invalid free parking type: %s", actionType)
 	}
-
-	// --- the first database call. Nothing below here is reachable from a test
-	// on a machine with no Mongo; it panics on the nil config.DB instead. ---
 
 	var notification string
 
@@ -612,11 +517,6 @@ func (rm *RoomManager) freeParking(client *Client, message Message) error {
 	defer session.EndSession(context.Background())
 
 	_, err = session.WithTransaction(context.Background(), func(ctx context.Context) (interface{}, error) {
-		// Reset every captured variable at the top, because WithTransaction
-		// re-runs this callback on a write conflict. Same discipline as
-		// handleCloseAuction, and for the same reason: a retry that inherits
-		// the previous attempt's values is deciding from state that was rolled
-		// back.
 		notification = ""
 
 		// The player is read HERE, inside the transaction and on ctx, rather
@@ -706,10 +606,6 @@ func (rm *RoomManager) freeParking(client *Client, message Message) error {
 
 			notification = fmt.Sprintf("%s collected $%d from Free Parking", player.Name, amount)
 		default:
-			// Unreachable: actionType was validated above. Kept so this switch
-			// can never fall through to `return nil, nil` with no notification
-			// set, which is what broadcast an empty-text FREE_PARKING toast to
-			// the whole room while moving no money.
 			return nil, fmt.Errorf("invalid free parking type: %s", actionType)
 		}
 
@@ -739,20 +635,6 @@ func (rm *RoomManager) freeParking(client *Client, message Message) error {
 
 	return nil
 }
-
-// The purchase rules - the frozen buyer, the price floor, the deed still being
-// for sale and the buyer being able to afford it - are
-// controllers.propertyPurchaseRejection, and they used to be a
-// propertyPurchaseRejection here that refused the frozen buyer and nothing
-// else. They moved on 2026-09-22, when PurchaseProperty became a transaction
-// that reads the buyer and the deed inside itself: a rule that decides from
-// those values has to be callable from there, and this package cannot be
-// imported by controllers. Their tests moved with them, to
-// controllers/propertyControllers_test.go.
-//
-// What stayed here is the price floor below, which is a fact about the payload
-// rather than about any document - the same split freeParkingRejection's
-// comment describes, and the same placement handleTransfer's amount floor has.
 
 func (rm *RoomManager) handlePropertyPurchase(client *Client, message Message) error {
 	payload, ok := message.Payload.(map[string]interface{})
@@ -808,14 +690,6 @@ func (rm *RoomManager) handlePropertyPurchase(client *Client, message Message) e
 		log.Printf("Invalid propertyId error: %v", err)
 		return fmt.Errorf("invalid propertyId: %w", err)
 	}
-	// --- the first database call. Nothing below here is reachable from a test
-	// on a machine with no Mongo; it panics on the nil config.DB instead. ---
-	//
-	// One call, not a read and then a write: the read of the deed and the buyer
-	// now happens inside PurchaseProperty's transaction, where the rules decide
-	// from the same snapshot the writes land on. It hands back what it read so
-	// the notification below names the buyer and the property without a second
-	// round trip into the state this purchase just changed.
 	property, buyer, err := controllers.PurchaseProperty(propertyID, buyerID, price)
 	if err != nil {
 		log.Printf("Property purchase failed: %v", err)
@@ -834,29 +708,8 @@ func (rm *RoomManager) handlePropertyPurchase(client *Client, message Message) e
 	return nil
 }
 
-// bankTransactionRejection is board row 16's decision at the banker's balance
-// control, and this is the one site of the four where the frozen player is the
-// TARGET rather than the actor: handleBankTransaction never reads who is
-// acting, only who is being paid or charged. So the question it answers is not
-// "may a frozen player act" but "may a banker act on a frozen player", and
-// Zach's answer, 2026-09-17, is no.
-//
-// The reasoning, because it is a build-level call and a later reader should not
-// have to re-derive it. There is no un-kick in this product: a removed player's
-// estate has already been auctioned and their balance has already left the
-// game, so the write changes a number nobody can ever spend while the broadcast
-// tells the whole room "Banker has added $100 to X's balance" - a sentence
-// about a consequence that does not exist. It also squares this handler with
-// transferRejection, which has refused paying a frozen player since row 14
-// (controllers/transferControllers.go): without this, a transfer into that
-// document is refused and a banker add to it is not.
-//
-// To reverse it, delete this function and its call. The actor half of the rule
-// at the other three sites stands on its own and does not depend on it.
 func bankTransactionRejection(target models.Player) error {
 	if !target.IsActive {
-		// Deliberately the same sentence transferRejection's recipient arm
-		// says, because it is the same situation reached by another route.
 		return errors.New("that player has been removed from the game")
 	}
 	return nil
@@ -1056,43 +909,12 @@ func (rm *RoomManager) handleManageProperties(client *Client, message Message) e
 		return errors.New("invalid payload: expected string for managementType")
 	}
 
-	// Validated here, above the first database call, for the two reasons
-	// freeParking and handleBankTransaction hoist their own switches: an
-	// unrecognized value costs no round trip, and the rejection stays reachable
-	// from a test. This switch IS the work switch's old default arm, moved up.
-	// It had to move when the player read went above that switch, because
-	// otherwise an invalid managementType would panic on the nil config.DB
-	// before it could ever be named.
 	switch manageType {
 	case "HOUSES", "MORTGAGE", "UNMORTGAGE", "SELL":
-		// valid - the work switch below dispatches on these same four values
 	default:
 		return fmt.Errorf("invalid management type: %s", manageType)
 	}
 
-	// --- the first database call. Nothing below here is reachable from a test
-	// on a machine with no Mongo; it panics on the nil config.DB instead. ---
-
-	// The player is read HERE, above every write, and that placement is the
-	// point of the read rather than an accident of it. Until 2026-09-17 the
-	// only read of this player was at the BOTTOM of the handler - after
-	// manager.HandleHouseManagement had already rewritten the deeds and
-	// manager.UpdatePlayerBalance had already moved the money - and it existed
-	// only to put a name in the notification. A rule checked down there would
-	// refuse nothing: it would report an error to a player whose houses were
-	// already sold and whose balance was already credited for selling them.
-	//
-	// This read replaces that one. The block it replaced re-parsed the same
-	// payload["playerId"] a second time under the name toPlayerId, and its
-	// three error strings were already unreachable, because the parse at the
-	// top of this handler had to succeed on that same field to get here.
-	//
-	// Filtered on _id alone, which is what controllers.GetPlayer does
-	// (controllers/playerControllers.go:166), and left that way on purpose: the
-	// rule belongs in managePropertiesRejection and not in the query, so that a
-	// removed player gets a sentence about being removed rather than "failed to
-	// get player details". Invariant 6 requires every read of Player to decide
-	// about isActive; this one keeps the filter and answers it on the next line.
 	player, err := controllers.GetPlayer(playerID)
 	if err != nil {
 		return fmt.Errorf("failed to get player details: %w", err)
@@ -1107,10 +929,6 @@ func (rm *RoomManager) handleManageProperties(client *Client, message Message) e
 	case "MORTGAGE", "UNMORTGAGE", "SELL":
 		err = manager.HandlePropertySaleMortgage(roomObjID, manageType, properties)
 	default:
-		// Unreachable: manageType was validated above. Kept so this switch
-		// cannot fall through with err still nil and no work done, which would
-		// then credit or debit the balance below for a change that never
-		// happened.
 		return fmt.Errorf("invalid management type: %s", manageType)
 	}
 
@@ -1232,26 +1050,12 @@ func (rm *RoomManager) handleKickPlayer(client *Client, message Message) error {
 	if !ok {
 		return errors.New("invalid payload: expected string for disposition")
 	}
-	// Validated here rather than at the write, for the same two reasons
-	// handleBankTransaction hoists its transactionType switch: an unrecognized
-	// value costs no database round trip, and the rejection is reachable in a
-	// test. AUCTION was refused here until Phase 3 existed, because accepting
-	// it would have marked a player gone and left their estate in limbo; it is
-	// accepted now. frontend/types/payloads.ts gains the third arm in the same
-	// commit as this line (BD-6), so the picker can never send a disposition
-	// this switch rejects.
 	switch disposition {
 	case "BANK", "FREEZE", "AUCTION":
-		// valid - the estate write below switches on these same three values
 	default:
 		return fmt.Errorf("invalid disposition: %s", disposition)
 	}
 
-	// successorPlayerId is optional on the wire because it is required only
-	// when the target holds the banker role (D5), and whether they do is not
-	// knowable without reading them. Absent, null and "" all mean "no successor
-	// named"; anything else has to be a well-formed id, checked here so a
-	// malformed one is refused before the first Mongo call rather than after.
 	var successorObjID bson.ObjectID
 	hasSuccessor := false
 	if raw, present := payload["successorPlayerId"]; present && raw != nil {
@@ -1271,15 +1075,8 @@ func (rm *RoomManager) handleKickPlayer(client *Client, message Message) error {
 		}
 	}
 
-	// --- the first database call. Nothing below here is reachable from a test
-	// on a machine with no Mongo; it panics on the nil config.DB instead. ---
-
 	playerColl := config.DB.Collection("Player")
 
-	// Scoped to the room and to active players rather than going through
-	// controllers.GetPlayer, which filters on _id alone: a kick must not reach
-	// across rooms, and kicking an already-kicked player should say so rather
-	// than silently re-run the estate write.
 	var target models.Player
 	err = playerColl.FindOne(context.Background(), bson.M{
 		"_id":      targetObjID,
@@ -1293,9 +1090,6 @@ func (rm *RoomManager) handleKickPlayer(client *Client, message Message) error {
 	var successor models.Player
 	switch {
 	case target.IsBanker && !hasSuccessor:
-		// D5: the room may never be left bankerless. Every banker control in
-		// the product is gated on the client's own isBanker, so a bankerless
-		// room loses the balance controls from every screen, permanently.
 		return errors.New("removing the banker requires naming a successor")
 	case !target.IsBanker && hasSuccessor:
 		// The client thinks this player is the banker and the database
@@ -1348,13 +1142,6 @@ func (rm *RoomManager) handleKickPlayer(client *Client, message Message) error {
 
 	notification := kickNotification(target.Name, disposition, successor.Name, len(lots))
 
-	// One transaction, following freeParking above. controllers.PurchaseProperty
-	// was the counter-example this comment named until 2026-09-22 - two bare
-	// writes with no session - and it is transacted itself now, for the reason
-	// the next sentence gives in its own terms.
-	// A kick that demotes the old banker and then fails to promote the new one
-	// leaves the room bankerless; one that promotes and fails to demote leaves
-	// two bankers. Neither half may land alone.
 	session, err := config.DB.Client().StartSession()
 	if err != nil {
 		return fmt.Errorf("failed to start session: %w", err)
@@ -1362,9 +1149,6 @@ func (rm *RoomManager) handleKickPlayer(client *Client, message Message) error {
 	defer session.EndSession(context.Background())
 
 	_, err = session.WithTransaction(context.Background(), func(ctx context.Context) (interface{}, error) {
-		// Taken inside the callback rather than above it, so a retry after a
-		// write conflict stamps its own attempt - the reset-on-entry
-		// discipline freeParking keeps for its captured values.
 		now := time.Now()
 
 		if disposition == "BANK" {
@@ -1436,15 +1220,7 @@ func (rm *RoomManager) handleKickPlayer(client *Client, message Message) error {
 				return nil, errors.New("an auction is already running in this room")
 			}
 		}
-		// FREEZE writes nothing to any property (D4). The deeds stay against
-		// the player, houses intact, which is why the document has to survive.
-		// AUCTION writes no property either - see above.
 
-		// isBanker:false alongside isActive:false is a no-op for a player who
-		// was not the banker, and is the demotion half of the succession for
-		// one who was. Filtered on isActive:true so a second kick racing this
-		// one matches nothing and aborts the transaction instead of running
-		// the estate write twice.
 		result, err := playerColl.UpdateOne(
 			ctx,
 			bson.M{"_id": targetObjID, "roomId": roomObjID, "isActive": true},
@@ -1471,27 +1247,6 @@ func (rm *RoomManager) handleKickPlayer(client *Client, message Message) error {
 			}
 		}
 
-		// The removed player's pending offers, in either direction, close with
-		// the kick. None of them can ever settle - tradePreconditions refuses
-		// an inactive player at ACCEPT (websocket/offers.go) - so left PENDING
-		// they sit in the other player's inbox as a trade that cannot happen,
-		// until that player declines or withdraws it by hand. DENIED is the
-		// state the four-state contract already gives a trade one side walked
-		// away from (models.OfferDenied: a sender's withdrawal lands there
-		// too); there is deliberately no fifth state for this.
-		//
-		// Inside the transaction, not after it, for the reason the kick is one
-		// transaction at all: a cleanup that ran after the commit could fail
-		// on its own and leave the kick done with its offers still open. The
-		// filter is GetPendingOffers' (controllers/offerControllers.go), so it
-		// runs on the indexes EnsureOfferIndexes builds for that read. Matching
-		// nothing is the normal case, so the count is not checked.
-		//
-		// Being a write to the offer documents, this also puts the kick in
-		// write conflict with a concurrent ACCEPT of one of them, which pins
-		// the same document to PENDING. Whichever commits second retries and
-		// sees the first: a trade settled just before the kick stays settled,
-		// and an accept after it finds DENIED and acceptRejection refuses it.
 		if _, err := config.DB.Collection("Offer").UpdateMany(
 			ctx,
 			bson.M{
@@ -1516,11 +1271,6 @@ func (rm *RoomManager) handleKickPlayer(client *Client, message Message) error {
 
 	rm.CreateEventHistory(notification, roomObjID)
 
-	// Broadcast before the close, not after. The close makes the target's own
-	// goroutine broadcast PLAYER_LEFT on its way out; sending PLAYER_KICKED
-	// first means every other client refetches against a room that is already
-	// written, rather than racing the two messages. The kicked player is told
-	// nothing either way (D6) - they are simply gone.
 	rm.Broadcast(client.Room, Message{
 		Type: "PLAYER_KICKED",
 		Payload: map[string]interface{}{
@@ -1530,10 +1280,6 @@ func (rm *RoomManager) handleKickPlayer(client *Client, message Message) error {
 	})
 
 	if disposition == "AUCTION" && len(lots) > 0 {
-		// A second message rather than a longer kick sentence: the kick says
-		// the estate is going to auction, this says which deed is open. They
-		// are two events in the room's log because they are two things a
-		// player needs to be able to read back separately.
 		opened := lotOpenNotification(lots[0].Name)
 		rm.CreateEventHistory(opened, roomObjID)
 		rm.Broadcast(client.Room, Message{
@@ -1588,8 +1334,6 @@ func kickNotification(targetName, disposition, successorName string, lotCount in
 			text = fmt.Sprintf("Banker removed %s from the game. Their properties go up for auction.", targetName)
 		}
 	default:
-		// Unreachable: disposition is validated in handleKickPlayer before any
-		// read. Kept so this switch can never fall through with text unset.
 		text = fmt.Sprintf("Banker removed %s from the game.", targetName)
 	}
 
@@ -1600,42 +1344,6 @@ func kickNotification(targetName, disposition, successorName string, lotCount in
 	return text
 }
 
-// --- the live auction (D14-D18) ---
-//
-// Two inbound message types and one piece of state. handleKickPlayer opens an
-// auction when its disposition is AUCTION; PLACE_BID raises the high bid on the
-// open lot; CLOSE_AUCTION is the banker's hammer, and it is the only thing that
-// ends a lot. There is no timer, no ticker and no deadline anywhere in this
-// package, which is D14's whole point: a countdown racing a bid to determine
-// one winner is exactly the silent failure this phase exists not to have.
-//
-// The state is a models.Auction on the Room document rather than a field on
-// RoomManager (D18). Everything below therefore reasons about one Mongo
-// document that several goroutines can reach at once, and the correctness
-// argument is the same in both handlers: never decide from a value you read and
-// then write as though it were still true.
-//
-//   - A bid raises the high bid with a single conditional UpdateOne whose
-//     filter carries the comparison. Two bids that arrive together are ordered
-//     by Mongo's single-document atomicity, not by which goroutine read first,
-//     so exactly one of them matches and the other is told it was beaten.
-//   - A close reads inside a transaction and then pins its write to exactly the
-//     (lot, high bid, high bidder) triple it read. A bid that lands mid-close
-//     makes the close fail and say so, rather than hammering on a bid the
-//     banker never saw.
-//
-// The rules themselves live in pure functions - bidRejection, outcomeForClose,
-// advanceAuction, closeAuthorized - because config.DB is a nil *mongo.Database
-// in a test binary, so a rule written inside a handler below its first Mongo
-// call is a rule no test in this repo can reach.
-
-// wholeDollars converts a JSON number to whole dollars, refusing anything that
-// is not one.
-//
-// handlePropertyPurchase takes its price the same way and simply truncates
-// (int(priceFloat)). A bid does not, because a silently truncated 120.9 is a
-// bid the bidder did not make, and it is the truncated figure that the
-// settlement charges and that every other bidder has to beat.
 func wholeDollars(amount float64) (int, error) {
 	if math.IsNaN(amount) || math.IsInf(amount, 0) || amount != math.Trunc(amount) {
 		return 0, fmt.Errorf("invalid amount: %v is not a whole number of dollars", amount)
@@ -1646,44 +1354,22 @@ func wholeDollars(amount float64) (int, error) {
 	return int(amount), nil
 }
 
-// bidRejection reports why amount is not a valid bid on auction by bidder, or
-// nil if it is.
-//
-// Pure, and taking the read values rather than doing the reads itself, so that
-// every rule here is one a test can reach. The order is the order a player
-// would want to hear about a problem: what they are bidding on, whether they
-// may bid at all, whether the number beats the field, and only then whether
-// they can afford it.
 func bidRejection(auction models.Auction, lotID, bidderID bson.ObjectID, amount, bidderBalance int) error {
 	if auction.PropertyID != lotID {
-		// This is also the "the bid arrived after the hammer" case. A close
-		// advances auction.propertyId to the next deed, so a bid still naming
-		// the lot that just closed lands here instead of being applied to a
-		// deed nobody bid that amount on.
 		return errors.New("that lot is no longer open for bidding")
 	}
 	if bidderID == auction.KickedPlayerID {
-		// They have no socket after the kick's force-close and no standing in
-		// the room, but a payload carries whatever player id it likes and
-		// nothing else on this path would catch it.
 		return errors.New("a removed player cannot bid on their own estate")
 	}
 	if amount <= auction.HighBid {
-		// D15: a lot opens at $0 and the minimum raise is $1, which on whole
-		// dollars is exactly "has to beat the current high bid". An opening
-		// bid is the same comparison against a high bid of 0.
 		return fmt.Errorf("a bid has to beat the current high bid of $%d", auction.HighBid)
 	}
 	if bidderBalance < amount {
-		// D17's first check. The second is at settlement, because a bidder can
-		// pay rent between bidding and the hammer - checking once is the bug,
-		// checking twice is the decision.
 		return fmt.Errorf("insufficient funds: a $%d bid is more than the $%d available", amount, bidderBalance)
 	}
 	return nil
 }
 
-// closeOutcome is what a close does with the open lot.
 type closeOutcome string
 
 const (
@@ -1693,20 +1379,6 @@ const (
 	lotCannotPay  closeOutcome = "CANNOT_PAY"
 )
 
-// outcomeForClose decides what happens to the open lot, from values read inside
-// the settlement transaction. This is where D17's second check lives.
-//
-// Three of the four outcomes put the deed in the Bank's hands, and that is a
-// decision rather than a coincidence of the code. D16 already settled that a
-// lot nobody bid on returns to the bank; a winner who cannot pay and a winner
-// who has been removed from the room since bidding are the same situation
-// reached by other routes. Zach's call, 2026-09-17: treat all three the same
-// way, rather than opening the re-auction / next-highest-bidder / bank question
-// that D17's argument-against exists to avoid. The sentence the room reads says
-// which of the three happened, so the outcome is never silent.
-//
-// winnerFound is false when the high bidder is no longer a live player in this
-// room, in which case winnerBalance is not read.
 func outcomeForClose(auction models.Auction, winnerFound bool, winnerBalance int) closeOutcome {
 	if auction.HighBidderID == nil || auction.HighBid <= 0 {
 		return lotNoBid
@@ -1720,24 +1392,6 @@ func outcomeForClose(auction models.Auction, winnerFound bool, winnerBalance int
 	return lotSold
 }
 
-// winnerStatus turns the high bidder's read into the two facts the settlement
-// needs: whether they still count as the winner, and whether the read failed in
-// a way that has to abort the close rather than be taken as "they left".
-//
-// This exists because of the bug it prevents, which the Deep review of this
-// phase found and which needed no concurrency at all to reach. The first
-// version of this code was `if err == nil { winnerFound = winner.IsActive }`,
-// so *every* error - a dropped connection to Mongo as easily as a missing
-// document - became "the winner is gone": the deed went to the Bank, the real
-// high bidder was neither charged nor given it, and the room was told they had
-// left the game. A wrong winner, silently, from one flaky read.
-//
-// A Player document is never deleted (D11), and every highBidderId was written
-// from a room-scoped active-player read, so ErrNoDocuments here genuinely does
-// mean gone. Anything else is the read failing, and a failing read must not be
-// allowed to decide who owns a property. Returned as an error it aborts the
-// attempt; if it carries a transient label WithTransaction retries the whole
-// callback, and if it does not, nothing settles and the banker is told.
 func winnerStatus(readErr error, winner models.Player) (found bool, fatal error) {
 	switch {
 	case readErr == nil:
@@ -1749,14 +1403,6 @@ func winnerStatus(readErr error, winner models.Player) (found bool, fatal error)
 	}
 }
 
-// advanceAuction is the auction after the open lot closes: the next deed in the
-// queue, opened at $0 with no bidder, or nil when the queue is empty and the
-// auction is over. It is the only place the queue advances.
-//
-// The remaining queue is copied rather than resliced. The slice this returns is
-// marshalled straight into the Room document, and an alias into the caller's
-// backing array is the kind of sharing that is correct until someone appends to
-// one of the two.
 func advanceAuction(auction models.Auction) *models.Auction {
 	if len(auction.Queue) == 0 {
 		return nil
@@ -1775,22 +1421,8 @@ func advanceAuction(auction models.Auction) *models.Auction {
 	}
 }
 
-// closeAuthorized reports whether closer may close an auction lot.
-//
-// This is the only server-side isBanker check in the product, and it is a
-// deliberate exception rather than the start of a policy. PLAN.md section 4
-// reserves general isBanker enforcement as not built, on purpose, and every
-// other action in this app still trusts the client's own isBanker; the close is
-// carved out because it is the single act that fixes a winner and moves the
-// money (D14), so "whoever holds the room code can hammer someone else's
-// auction" is a different proposition from "whoever holds the room code can
-// move their own money".
 func closeAuthorized(closer models.Player) error {
 	if !closer.IsActive {
-		// Unreachable today: the read that produces closer filters on
-		// isActive: true. Kept so the function is total, and so the rule
-		// survives a later change to that filter rather than quietly leaving
-		// with it.
 		return errors.New("a removed player cannot close a lot")
 	}
 	if !closer.IsBanker {
@@ -1799,17 +1431,10 @@ func closeAuthorized(closer models.Player) error {
 	return nil
 }
 
-// lotOpenNotification is the sentence a lot opening raises. The $0 is D15 and
-// is worth saying out loud: it is what makes "nobody wants this deed" a lot
-// that closes with no bid rather than an unmet reserve nobody can see.
 func lotOpenNotification(lotName string) string {
 	return fmt.Sprintf("%s is up for auction. Bidding starts at $0.", lotName)
 }
 
-// bidNotification is the sentence a bid raises. It is broadcast but never
-// written to the event history: a lot can take twenty bids and the log is a
-// record of what happened to the money, not of the bidding. What is live rather
-// than historical lives on the Room document (D18).
 func bidNotification(bidderName, lotName string, amount int) string {
 	return fmt.Sprintf("%s bid $%d on %s.", bidderName, amount, lotName)
 }
@@ -1852,11 +1477,6 @@ func lotClosedNotification(outcome closeOutcome, lotName, winnerName string, pri
 	return text
 }
 
-// handlePlaceBid raises the high bid on the open lot.
-//
-// Every payload rejection is above the first Mongo call, and every rule that
-// needs the auction's state is in bidRejection, which takes read values. What
-// is left here is the reads and one conditional write.
 func (rm *RoomManager) handlePlaceBid(client *Client, message Message) error {
 	payload, ok := message.Payload.(map[string]interface{})
 	if !ok {
@@ -1890,9 +1510,6 @@ func (rm *RoomManager) handlePlaceBid(client *Client, message Message) error {
 		return fmt.Errorf("invalid bidder ID: %w", err)
 	}
 
-	// A JSON number, like handlePropertyPurchase's price, and unlike
-	// freeParking's string amount - the string there is the shape of the keypad
-	// that produces it, not a contract worth copying into a new handler.
 	amountFloat, ok := payload["amount"].(float64)
 	if !ok {
 		return errors.New("invalid payload: expected number for amount")
@@ -1902,14 +1519,8 @@ func (rm *RoomManager) handlePlaceBid(client *Client, message Message) error {
 		return err
 	}
 	if amount < 1 {
-		// A lot opens at $0 with no bidder, so the smallest bid that can exist
-		// is $1 (D15). It is rejected here rather than in bidRejection because
-		// it is a fact about the payload: it does not depend on any state.
 		return errors.New("a bid has to be at least $1")
 	}
-
-	// --- the first database call. Nothing below here is reachable from a test
-	// on a machine with no Mongo; it panics on the nil config.DB instead. ---
 
 	var room models.Room
 	err = config.DB.Collection("Room").FindOne(context.Background(), bson.M{"_id": roomObjID}).Decode(&room)
@@ -1920,10 +1531,6 @@ func (rm *RoomManager) handlePlaceBid(client *Client, message Message) error {
 		return errors.New("there is no auction running in this room")
 	}
 
-	// Scoped to this room and to active players: D7 opens the auction to every
-	// remaining player in the room, which is the banker included and a removed
-	// player excluded. A bidder from another room would otherwise be able to
-	// spend their own room's money here.
 	var bidder models.Player
 	err = config.DB.Collection("Player").FindOne(context.Background(), bson.M{
 		"_id":      bidderObjID,
@@ -1975,10 +1582,6 @@ func (rm *RoomManager) handlePlaceBid(client *Client, message Message) error {
 		return fmt.Errorf("failed to place the bid: %w", err)
 	}
 	if result.MatchedCount == 0 {
-		// Two different things land here and the bidder cannot tell them apart
-		// from the state they can see, so the sentence says both: either
-		// someone outbid them between the read above and this write, or the
-		// banker closed the lot in that same window.
 		return errors.New("that bid did not land - the lot was outbid or closed first")
 	}
 
@@ -1996,16 +1599,6 @@ func (rm *RoomManager) handlePlaceBid(client *Client, message Message) error {
 	return nil
 }
 
-// handleCloseAuction is the banker's hammer: it closes the open lot, settles
-// it, and advances to the next deed or ends the auction (D14, D16).
-//
-// The settlement is one session.WithTransaction, following freeParking and
-// handleKickPlayer. controllers.PurchaseProperty was the counter-example here
-// until 2026-09-22 - two bare writes with no session and no floor - and it is
-// transacted and floored itself now, for exactly the reason that follows. A
-// close that hands over the deed and then fails to charge the winner is a free
-// property; one that charges and fails to hand over is money for nothing.
-// Neither half may land alone.
 func (rm *RoomManager) handleCloseAuction(client *Client, message Message) error {
 	payload, ok := message.Payload.(map[string]interface{})
 	if !ok {
@@ -2113,11 +1706,6 @@ func (rm *RoomManager) handleCloseAuction(client *Client, message Message) error
 	defer session.EndSession(context.Background())
 
 	_, err = session.WithTransaction(context.Background(), func(ctx context.Context) (interface{}, error) {
-		// WithTransaction re-runs this callback on a write conflict, so every
-		// value it decides from is read inside it and every captured variable
-		// is reset at the top. Re-reading is not caution here: the point is
-		// that a bid committed by another goroutine between attempts has to be
-		// seen by the retry rather than settled around.
 		notification, closedLotID, winnerID, price = "", bson.NilObjectID, nil, 0
 
 		var room models.Room
@@ -2129,10 +1717,6 @@ func (rm *RoomManager) handleCloseAuction(client *Client, message Message) error
 		}
 		auction := *room.Auction
 		if auction.PropertyID != lotObjID || auction.KickedPlayerID != kickedObjID {
-			// Another close already advanced past this lot, or the banker's
-			// screen is behind, or this frame belongs to an auction that has
-			// since ended. All of them are "you are not looking at the lot that
-			// is open", and none of them should settle anything.
 			return nil, errors.New("that is not the lot that is open - the auction has moved on")
 		}
 		closedLotID = auction.PropertyID
@@ -2142,11 +1726,6 @@ func (rm *RoomManager) handleCloseAuction(client *Client, message Message) error
 			return nil, fmt.Errorf("failed to find the open lot: %w", err)
 		}
 
-		// Read without an isActive clause, so a high bidder who has been
-		// removed since bidding still yields a name for the sentence; whether
-		// they still count is the IsActive check below, not the absence of a
-		// document. A player document is never deleted (D11), which is what
-		// makes that distinction available at all.
 		var winner models.Player
 		winnerFound := false
 		if auction.HighBidderID != nil {
@@ -2208,10 +1787,6 @@ func (rm *RoomManager) handleCloseAuction(client *Client, message Message) error
 			return nil, fmt.Errorf("failed to close the lot: %w", err)
 		}
 		if result.MatchedCount == 0 {
-			// Unreachable while every read above is on ctx, per the comment
-			// there. If it ever fires, the auction changed underneath a read
-			// that was not in the transaction, and settling on it would be
-			// guessing.
 			return nil, errors.New("the auction changed while that lot was closing - check the high bid and close it again")
 		}
 
@@ -2295,32 +1870,10 @@ func (rm *RoomManager) handleCloseAuction(client *Client, message Message) error
 	return nil
 }
 
-// eventTypeFor picks the {colour, emoji} pair an event-history row is drawn
-// with, by matching substrings of the notification prose. It is a separate
-// function from CreateEventHistory only so that it can be tested:
-// CreateEventHistory ends in an InsertOne, so calling it in a test binary
-// panics on the nil config.DB before anything about the classification can be
-// observed.
-//
-// Prose matching makes the arms order-dependent, and that is a real hazard
-// rather than a stylistic one - see the kick arm's comment.
 func eventTypeFor(notification string) []string {
 	switch {
-	// A settled trade, before every other arm. tradeNotification (offers.go)
-	// names two players and up to 28 deeds, and a name like "Warehouse" or a
-	// deed like "Park Place" would otherwise be matched by a substring key
-	// further down ("house", "sent") and drawn as something it is not. "traded"
-	// is the one word every arm of that copy carries; if the copy changes, this
-	// key changes with it - TestTradeRowsTakeTheTradeIcon is the guard.
 	case strings.Contains(notification, " traded "):
 		return []string{"#0ea5e9", "🤝"}
-	// Next, deliberately. This notification has "Banker" as its subject, so
-	// left further down it would fall into the bank arm by substring and be
-	// drawn identically to a balance change - which is the outcome
-	// PLAN.md's icon dial exists to avoid. "removed" alone is not a safe key
-	// either: handleBankTransaction writes "Banker has removed $100 from X's
-	// balance". "from the game" is the phrase that distinguishes them. If the
-	// kick copy in kickNotification changes, this key changes with it.
 	case strings.Contains(notification, "from the game"):
 		return []string{"#dc2626", "🚫"}
 	case strings.Contains(notification, "purchased"), strings.Contains(notification, "selling"):

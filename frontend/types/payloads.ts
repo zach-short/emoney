@@ -78,9 +78,6 @@ export interface KickPlayerPayload {
   // "AUCTION" was absent until the auction existed rather than present and
   // disabled.
   disposition: "BANK" | "FREEZE" | "AUCTION";
-  // Required by the server only when the target holds the banker role (D5), and
-  // refused when they do not. Omitted, null and "" all read as "no successor
-  // named" there, so leaving it undefined is the correct non-banker shape.
   successorPlayerId?: string;
 }
 
@@ -112,10 +109,6 @@ export interface CreateOfferPayload {
   counterOf?: string;
 }
 
-// The answer to a pending offer, read by `handleRespondOffer`. ACCEPT and DENY
-// are the recipient's; WITHDRAW is the sender taking their own offer back, and
-// the Go side refuses each from the wrong player. ACCEPT settles the trade in
-// one transaction and is the only response that moves anything.
 export interface RespondOfferPayload {
   type: "RESPOND_OFFER";
   roomId: string;
@@ -143,21 +136,9 @@ export interface PlaceBidPayload {
   amount: number;
 }
 
-// The Banker's hammer (`handleCloseAuction`). This is the only thing that ends
-// a lot -- there is no timer anywhere in the backend (D14).
-//
-// Both `propertyId` and `kickedPlayerId` are required, and together they are
-// the lot's identity. A property id alone identifies a deed, not an auction
-// lot, and the same deed can be the open lot of two different auctions; the
-// pair cannot repeat, because a player cannot be kicked twice. Sending the pair
-// the panel is actually displaying is what makes a stale screen say so instead
-// of hammering a deed the Banker was not looking at.
 export interface CloseAuctionPayload {
   type: "CLOSE_AUCTION";
   roomId: string;
-  // The Banker closing the lot. Named `playerId` on the wire, not `bankerId`:
-  // the server reads it and then checks the role, and this is the one
-  // server-side isBanker check in the product.
   playerId: string;
   propertyId: string;
   kickedPlayerId: string;

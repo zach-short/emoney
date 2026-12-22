@@ -25,9 +25,6 @@ import (
 // and a delete under RLock is fatal("concurrent map writes") the first time
 // two of them overlap.
 
-// seatRoom registers one client per id in room and returns them alongside the
-// wsPairs they were upgraded from, so a test can both act on the *Client and
-// read what its peer received.
 func seatRoom(t *testing.T, rm *RoomManager, room string, ids ...string) ([]*Client, []wsPair) {
 	t.Helper()
 
@@ -65,7 +62,6 @@ func wantNothingReceived(t *testing.T, pair wsPair, who string) {
 	case payload := <-pair.got:
 		t.Fatalf("%s received %q and should have received nothing", who, payload)
 	case <-time.After(200 * time.Millisecond):
-		// Nothing arrived.
 	}
 }
 
@@ -80,9 +76,6 @@ func TestSendToDeliversOnlyToTheTarget(t *testing.T) {
 		t.Fatalf("reached %d connections, want 1", reached)
 	}
 	wantReceived(t, pairs[1], "bob", "for bob only")
-	// The claim the feature rests on: C sees nothing. And A, the sender in
-	// the real flow, gets a different frame from a separate call - not this
-	// one.
 	wantNothingReceived(t, pairs[0], "alice")
 	wantNothingReceived(t, pairs[2], "carol")
 }
@@ -90,7 +83,6 @@ func TestSendToDeliversOnlyToTheTarget(t *testing.T) {
 func TestSendToReachesEveryTabOnePlayerHasOpen(t *testing.T) {
 	const room = "SENDTO-TABS"
 	rm := NewRoomManager()
-	// The same player seated twice: a phone and a laptop, or two tabs.
 	_, pairs := seatRoom(t, rm, room, "bob", "bob", "alice")
 
 	reached := rm.SendTo(room, "bob", offerFrame("both tabs"))
@@ -108,8 +100,6 @@ func TestSendToReportsZeroForAPlayerWhoIsNotConnected(t *testing.T) {
 	rm := NewRoomManager()
 	_, pairs := seatRoom(t, rm, room, "alice")
 
-	// Not an error: the offer is in Mongo and the inbox fetches it on the
-	// recipient's next load. The caller logs the count and moves on.
 	if reached := rm.SendTo(room, "bob", offerFrame("nobody home")); reached != 0 {
 		t.Fatalf("reached %d connections for a player who is not connected, want 0", reached)
 	}
@@ -128,9 +118,6 @@ func TestSendToReportsZeroForAnUnknownRoom(t *testing.T) {
 func TestSendToRefusesTheEmptyPlayerID(t *testing.T) {
 	const room = "SENDTO-UNSEATED"
 	rm := NewRoomManager()
-	// Two conns that have upgraded but never sent JOIN: PlayerID "" is what
-	// every connection carries until then. Matching on it would put a
-	// private offer on every unseated socket in the room.
 	_, pairs := seatRoom(t, rm, room, "", "")
 
 	if reached := rm.SendTo(room, "", offerFrame("to nobody")); reached != 0 {
@@ -218,11 +205,6 @@ func TestSendToIsSafeAgainstBroadcastsAndRoomChurn(t *testing.T) {
 	rm := NewRoomManager()
 	all := make([]*Client, clientN)
 	for i, pair := range pairs {
-		// Every conn is dead, for the reason broadcast_race_test.go gives: a
-		// live conn cannot take concurrent writes, and this test is about the
-		// room map, not the conn writer. Half the clients are "bob", so that
-		// SendTo's prune path and Broadcast's prune path both stay hot on the
-		// same map at the same time.
 		killConn(t, pair.server, i)
 		id := "alice"
 		if i%2 == 0 {
@@ -264,10 +246,6 @@ func TestSendToIsSafeAgainstBroadcastsAndRoomChurn(t *testing.T) {
 
 	wg.Wait()
 
-	// Every conn is dead, so one quiet pass of each must leave the room
-	// empty: SendTo prunes bob's, Broadcast prunes the rest. A SendTo that
-	// collected its dead clients but never deleted them would pass the race
-	// detector and fail here.
 	rm.SendTo(room, "bob", offerFrame("settle"))
 	rm.Broadcast(room, Message{Type: "TRANSFER", Payload: map[string]interface{}{"notification": "settle"}})
 
@@ -280,18 +258,6 @@ func TestSendToIsSafeAgainstBroadcastsAndRoomChurn(t *testing.T) {
 }
 
 func TestSendToAStalledTargetDoesNotHoldTheHubLock(t *testing.T) {
-	// Board row 30. SendTo was written before row 11 and carried the shape row
-	// 11 removed from Broadcast: every target's write ran under rm.mu.RLock().
-	// Row 11's deadline reached SendTo for free - Client.WriteJSON is the one
-	// write path - so the stall became bounded, but bounded is not absent.
-	// While a private OFFER_RECEIVED to one frozen tab waits out writeWait,
-	// the RLock it holds makes every Lock caller wait, and an RWMutex refuses
-	// new readers while a writer is waiting, so every join, every leave and
-	// every broadcast in every other room queues behind one player's phone.
-	//
-	// This is the assertion the deadline alone cannot pass: not that the wait
-	// is short, that there is no wait. It is Broadcast's hub-lock test aimed
-	// at SendTo, and it fails against the pre-row-30 body.
 	shortWriteWait(t, 2*time.Second)
 	const promptly = 500 * time.Millisecond
 
@@ -330,9 +296,6 @@ func TestSendToAStalledTargetDoesNotHoldTheHubLock(t *testing.T) {
 			t.Fatalf("client %d in the other room never received the broadcast", i)
 		}
 	}
-	// A second SendTo, to a different room, is the arm closest to what the
-	// offers feature actually does: two trades proposed at the same instant in
-	// two rooms, one of the recipients frozen.
 	returnsWithin(t, promptly, "SendTo in another room while a SendTo elsewhere is stalled", func() {
 		rm.SendTo("ELSEWHERE", "joiner", offerFrame("unblocked"))
 	})
@@ -384,10 +347,6 @@ func TestSendToIsSafeAgainstSeatingWhileItFansOut(t *testing.T) {
 	}
 	clients := kickRoom(t, rm, room, ids...)
 
-	// Every conn is killed for killConn's own reason: gorilla allows one
-	// concurrent writer per conn, so live conns under concurrent sends would
-	// be their own race, drowning out the one under test. Dead conns also keep
-	// SendTo's prune path hot against the seating.
 	for i, client := range clients {
 		killConn(t, client.Conn, i)
 	}
@@ -415,8 +374,6 @@ func TestSendToIsSafeAgainstSeatingWhileItFansOut(t *testing.T) {
 		}()
 	}
 
-	// Churn keeps clients arriving and leaving under the snapshot, which is
-	// what handler.go's disconnect defer does for real.
 	wg.Add(1)
 	go func() {
 		defer wg.Done()

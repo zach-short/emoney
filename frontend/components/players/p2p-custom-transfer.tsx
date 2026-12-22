@@ -1,8 +1,6 @@
 import { useState } from "react";
 import { numeralFace } from "../ui/fonts";
 import { getButtonText } from "../ui/helper-funcs";
-// import { ReasonSelect } from "../reason-select";
-// import SendReqToggle from "./send-req-toggle";
 import { Player } from "@/types/schema";
 
 const CustomTransfer = ({

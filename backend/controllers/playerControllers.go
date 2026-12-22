@@ -13,11 +13,6 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-// eventHistoryLimit caps GetPlayersInRoom's history read (board row 33, D2 in
-// docs/incomplete/room-state-sync/DESIGN.md §6). A cap over a page: the panel
-// (frontend/components/navbar/navbar.tsx) has no "load more" and reads
-// whatever this endpoint returns, so paging would need a frontend change this
-// row does not own. Reversible by changing this constant alone.
 const eventHistoryLimit = 100
 
 func GetPlayersInRoom(c *gin.Context) {
@@ -85,10 +80,6 @@ func GetPlayersInRoom(c *gin.Context) {
 		return
 	}
 
-	// One Property find for the whole room, grouped here instead of one find
-	// per player (board row 33). A deed still in the Bank's hands decodes with
-	// a zero PlayerID (models/wire_test.go:TestPropertyDecodesANullPlayerIdAsNoOwner)
-	// and is dropped by IsZero() below rather than grouped under some player.
 	propertiesByPlayer := make(map[bson.ObjectID][]models.Property, len(players))
 	for _, property := range roomProperties {
 		if property.PlayerID.IsZero() {
@@ -135,20 +126,6 @@ func GetPlayerDetails(c *gin.Context) {
 
 	playerColl := config.DB.Collection("Player")
 	var player models.Player
-	// isActive is part of the filter, not a check on the decoded document, so a
-	// kicked player takes the existing not-found path rather than a new one.
-	// This is the second way back into a room: the websocket JOIN is one, and
-	// the Join screen is the other - components/room/join.tsx calls this
-	// endpoint with the id in localStorage and routes straight into the room if
-	// a player comes back. Without this clause a kicked player rejoins here
-	// while the websocket door is bolted.
-	//
-	// The 404 is deliberately the one that was already here. The Join screen
-	// answers it by sending them to the create-a-player form, where the name
-	// and colour they were using are now free (JoinRoom's collision count is
-	// scoped to active players). Telling them they were removed would be new
-	// player-facing copy, which PLAN.md's dial "where the kicked browser lands"
-	// deferred for v1.
 	err := playerColl.FindOne(c, bson.M{"_id": playerId, "isActive": true}).Decode(&player)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Player not found"})

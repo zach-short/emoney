@@ -6,25 +6,14 @@ import { Offer, OfferNoID, Player } from "@/types/schema";
 import Amount from "./amount";
 import Properties from "./properties";
 import { PanelMove, panelEnter } from "@/components/ui/panel-transition";
-// import Immunity from "./immunity";
 
-// The cap on the note, in UTF-16 units here and in runes on the Go side
-// (`maxNoteLength` in `backend/websocket/offers.go`, pinned at 280 by a test
-// there). The browser's count is never smaller than the server's, so a note
-// this textarea accepts is never refused for length.
 export const NOTE_MAX_LENGTH = 280;
 
-// Every user-facing string in one place, so the register stays consistent
-// and so the note copy -- the whole honesty of the feature -- is one edit.
-// Warm, matching the kick and auction families.
 const copy = {
   title: (isCounter: boolean) => (isCounter ? "Counter" : "Make an Offer"),
   offering: "I'm offering",
   asking: "I Would Like",
   noteHeading: "Add a note",
-  // The note is a handshake the app writes down, not a rule it applies. This
-  // app has no turns and no board position, so nothing typed here can be
-  // enforced, and the line has to say so before the player relies on it.
   noteHelp:
     "For anything the app can't move for you - \"no rent on the browns for three turns\", say. E-Money writes it down for the record. Keeping to it is between the two of you.",
   notePlaceholder: "Optional",
@@ -42,18 +31,13 @@ const newOffer = (
   status: "PENDING",
   fromPlayerId,
   toPlayerId,
-  // A counter starts from the original, swapped: what they asked of me is
-  // now what I offer, what they offered is now what I ask. The note starts
-  // blank rather than copied -- theirs was written from their side.
   offer: {
     properties: [...(counterOf?.request.properties ?? [])],
     amount: counterOf?.request.amount ?? 0,
-    // immunity: [],
   },
   request: {
     properties: [...(counterOf?.offer.properties ?? [])],
     amount: counterOf?.offer.amount ?? 0,
-    // immunity: [],
   },
   note: "",
   counterOf: counterOf?.id,
@@ -82,13 +66,7 @@ const MakeOffer = ({
   roomId: string;
   currentPlayer: Player;
   onCreateOffer: (offer: OfferNoID) => void;
-  // Called after the offer is handed to the socket, so the drawer can close.
-  // The send is fire-and-forget like every other action in this app: the
-  // OFFER_SENT toast is the confirmation and an ERROR toast the rejection.
   onSent?: () => void;
-  // Set when this form is answering an offer: the sides start swapped from it
-  // and the id goes out as `counterOf`, which marks the original COUNTERED in
-  // the same transaction that stores this one.
   counterOf?: Offer;
 }) => {
   const [offer, setOffer] = useState<OfferNoID>(() =>
@@ -101,13 +79,8 @@ const MakeOffer = ({
     | "request_amount"
     | "offer_properties"
     | "request_properties"
-    // | "offer_immunity"
-    // | "request_immunity"
     | null
   >(null);
-  // Which way the last step went, so the new one slides in from that side
-  // (PLAN.md Phase 6 item 3). `null` until the first step, so the form does
-  // not slide in on top of the drawer opening.
   const [move, setMove] = useState<PanelMove>(null);
   const go = (next: typeof view) => {
     setMove(next === null ? "back" : "forward");
@@ -163,13 +136,6 @@ const MakeOffer = ({
         type="offer"
       />
     ),
-    // offer_immunity: (
-    //   <Immunity
-    //   // properties={player?.properties}
-    //   // offer={offer}
-    //   // updateOffer={updateOffer}
-    //   />
-    // ),
     request_amount: (
       <Amount
         offer={offer}
@@ -187,13 +153,6 @@ const MakeOffer = ({
         type="request"
       />
     ),
-    // request_immunity: (
-    //   <Immunity
-    //   // properties={player?.properties}
-    //   // offer={offer}
-    //   // updateOffer={updateOffer}
-    //   />
-    // ),
   };
   return (
     <>
@@ -267,12 +226,6 @@ const MakeOffer = ({
                   )}{" "}
                   Properties
                 </button>
-                {/* <button
-                  onClick={() => setView("offer_immunity")}
-                  className={` border border-white p-3 rounded-md`}
-                >
-                  Immunity
-                </button> */}
               </div>
             </div>
             <hr className={`my-4`} />
@@ -320,18 +273,6 @@ const MakeOffer = ({
                   )}{" "}
                   Properties
                 </button>
-                {/* <button
-                  onClick={() => setView("request_immunity")}
-                  className={`
-                  ${
-                    offer?.request?.immunity.length === 0
-                      ? "border-white"
-                      : `border-money-in`
-                  }
-                    border border-white p-3 rounded-md`}
-                >
-                  Immunity
-                </button> */}
               </div>
             </div>
             <hr className={`my-4`} />
@@ -346,9 +287,6 @@ const MakeOffer = ({
                 maxLength={NOTE_MAX_LENGTH}
                 rows={3}
                 placeholder={copy.notePlaceholder}
-                // Set directly rather than through updateOffer, whose
-                // object-spread branch would spread a string into indexed
-                // characters when the current note is "".
                 onChange={(e) =>
                   setOffer((prev) => ({ ...prev, note: e.target.value }))
                 }

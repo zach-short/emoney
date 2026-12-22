@@ -3,11 +3,6 @@
 @tailwind utilities;
 
 @layer base {
-  /* One token set, on :root. There is no .dark block and no ThemeProvider:
-     the app is dark-only (DESIGN.md D1, ratified 2026-09-22). The values are a
-     port of the ground the app already rendered by hardcoding `bg-black
-     text-white` on <body> and on six DrawerContents, not a re-colour — D2's
-     palette is Phase 3's work. */
   :root {
     /* Dark-only (D1), declared to the UA. Without this the native form
        controls, the text caret, autofill and the scrollbars all paint from
@@ -22,10 +17,6 @@
     --card-foreground: 0 0% 100%;
     --popover: 0 0% 0%;
     --popover-foreground: 0 0% 100%;
-    /* Primary and ring flip with the ground: a filled button and a focus ring
-       have to read on black. Everything below keeps the value it renders with
-       today, so borders, the drawer handle and the destructive button are
-       unchanged. */
     --primary: 0 0% 98%;
     --primary-foreground: 240 5.9% 10%;
     --secondary: 240 4.8% 95.9%;
@@ -53,30 +44,9 @@
        and not a `mobileOffset` prop. */
     --toast-mobile-offset: 76px;
 
-    /* Money direction (DESIGN.md D2). Red and green mean one thing here --
-       which way money moved -- and they are tokens rather than the ad-hoc
-       `red-700`/`green-700`/`red-400`/`green-400`/`green-600`/`blue-600`
-       literals that were spread across six files. Tuned for a near-black
-       ground: Tailwind's 700 ramp is a light-page value and sits too dark on
-       #000 to read at `text-sm`. Every site that uses one of these ALSO
-       carries a sign glyph -- D2's accessibility hedge, because the most
-       common colour-vision deficiency is exactly this pair. */
     --money-in: 142 64% 52%;
     --money-out: 4 82% 63%;
 
-    /* Four elevation steps (DESIGN.md D4), replacing the 14 unsystematic
-       shadow utilities the audit counted. Tailwind's stock shadows are tuned
-       for a white page: a black drop shadow on a black ground is invisible,
-       so it draws nothing and the surface reads flat. On a near-black ground
-       elevation is carried by a hairline top highlight -- light falling on the
-       top edge of a raised plane -- plus a wide, soft, very dark shadow. The
-       highlight is what does the work; the shadow only separates.
-
-       flat    - no elevation. Content on the page.
-       raised  - a control: a button, a toggle, a switch track.
-       overlay - something drawn over content but not blocking it: a toast, a
-                 popover (D6/Phase 4), a menu.
-       modal   - a sheet or dialog that owns the screen behind its scrim. */
     --elevation-flat: 0 0 #0000;
     --elevation-raised: inset 0 1px 0 0 hsl(0 0% 100% / 0.07),
       0 1px 2px 0 hsl(0 0% 0% / 0.65);
@@ -96,16 +66,6 @@
   }
 }
 
-/* The outlined-text treatment: the one genuinely distinctive thing the
-   product has, and the reason D2 keeps #ffff00 at all. It is identity, so it
-   stays on the wordmark and on the primary action of `/`, `/create` and
-   `/join` -- and it came OFF `/install`, `/my-rooms` and the error fallback,
-   which were borrowing the identity for ordinary links.
-
-   The `.color` rule that used to sit below this one -- `color: yellow
-   !important` -- is gone (D2). It painted the help, dice, install and back
-   icons and three headings yellow through a raw `!important`; they are chrome
-   and now inherit --foreground. */
 .font {
   text-decoration: none;
   text-align: center;
@@ -159,9 +119,6 @@
   display: none;
 }
 
-/* A hidden scrollbar reads as "swipe me" on a touch screen. With a mouse it
-   just removes the only evidence that there is anything past the right edge,
-   so give the bar back to fine pointers. */
 @media (pointer: fine) {
   .hide-scrollbar {
     scrollbar-width: thin;
@@ -231,11 +188,6 @@ body::-webkit-scrollbar-thumb {
   }
 }
 
-/* The loader's own token block. `--color-theme` was #ffff00: D2 names this
-   :root as one of the two homes of the literal and allows the yellow only on
-   the wordmark and the three primary actions, and a full-screen splash is
-   neither. The dice are now a light grey plane on the black ground, which is
-   also what makes the pips (color: #000 on `.dice div`) still read. */
 :root {
   --length: 80px;
   --color-theme: hsl(0 0% 88%);

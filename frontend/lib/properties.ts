@@ -10,7 +10,6 @@ export interface PropertyConfig {
 }
 
 export const DefaultProperties: PropertyConfig[] = [
-  // Brown properties
   {
     name: "Mediterranean Avenue",
     group: "brown",
@@ -32,7 +31,6 @@ export const DefaultProperties: PropertyConfig[] = [
     mortgageValue: 30,
   },
 
-  // Light Blue properties
   {
     name: "Oriental Avenue",
     group: "light-blue",
@@ -64,7 +62,6 @@ export const DefaultProperties: PropertyConfig[] = [
     mortgageValue: 60,
   },
 
-  // Pink properties
   {
     name: "St. Charles Place",
     group: "pink",
@@ -96,7 +93,6 @@ export const DefaultProperties: PropertyConfig[] = [
     mortgageValue: 80,
   },
 
-  // Orange properties
   {
     name: "St. James Place",
     group: "orange",
@@ -128,7 +124,6 @@ export const DefaultProperties: PropertyConfig[] = [
     mortgageValue: 100,
   },
 
-  // Red properties
   {
     name: "Kentucky Avenue",
     group: "red",
@@ -160,7 +155,6 @@ export const DefaultProperties: PropertyConfig[] = [
     mortgageValue: 120,
   },
 
-  // Yellow properties
   {
     name: "Atlantic Avenue",
     group: "yellow",
@@ -192,7 +186,6 @@ export const DefaultProperties: PropertyConfig[] = [
     mortgageValue: 140,
   },
 
-  // Green properties
   {
     name: "Pacific Avenue",
     group: "green",
@@ -224,7 +217,6 @@ export const DefaultProperties: PropertyConfig[] = [
     mortgageValue: 160,
   },
 
-  // Dark Blue properties
   {
     name: "Park Place",
     group: "dark-blue",
@@ -246,7 +238,6 @@ export const DefaultProperties: PropertyConfig[] = [
     mortgageValue: 200,
   },
 
-  // Railroads
   {
     name: "Reading Railroad",
     group: "railroad",
@@ -284,7 +275,6 @@ export const DefaultProperties: PropertyConfig[] = [
     mortgageValue: 100,
   },
 
-  // Utilities
   {
     name: "Electric Company",
     group: "utility",

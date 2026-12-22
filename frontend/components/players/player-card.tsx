@@ -73,29 +73,13 @@ const PlayerCard = ({
 }) => {
   const color = player?.color || "#fff";
 
-  // The name bar opens one of two drawers. On another player's card it is
-  // the offer form, as it always was -- except that the form now has a Send
-  // button. On your own card it is your inbox: making an offer to yourself is
-  // nothing, and this is where the offers made to you have to be findable
-  // from, because a toast is gone in four seconds. Controlled so the form
-  // can close the drawer once it sends.
   const [open, setOpen] = useState(false);
   const isSelf = currentPlayer?.id === player?.id;
-  // Compared against `false` rather than negated, as `player-card-content.tsx`
-  // does, so a payload missing the field never disables a live player's bar.
   const isRemoved = player?.isActive === false;
   const waitingOnMe = offers.filter(
     (o) => o.toPlayerId === currentPlayer?.id && o.status === "PENDING"
   ).length;
 
-  // An offer arriving (DESIGN.md D5, moment 3; PLAN.md Phase 6 item 2). The
-  // badge is the one persistent signal of it -- the toast is gone in four
-  // seconds -- so it arrives rather than appearing between frames.
-  //
-  // `arrivals` rises only when the count does, and keys the badge, so it
-  // replays its entrance for each new offer and for nothing else: a refetch
-  // that repeats the count, or an offer resolved, keeps the element as it is.
-  // Recorded during render, as `hooks/use-count-up.ts` does.
   const [badge, setBadge] = useState({ count: waitingOnMe, arrivals: 0 });
   if (badge.count !== waitingOnMe) {
     setBadge({
@@ -114,19 +98,10 @@ const PlayerCard = ({
                 <button
                   type="button"
                   style={{ backgroundColor: color }}
-                  // A removed player cannot be traded with -- the Go side
-                  // refuses it -- so their bar does not open the form.
                   disabled={isRemoved && !isSelf}
                   className={`relative h-16 border-[1px] text-black ${josephinBold.className} text-center w-full border-black flex items-center justify-center gap-x-3 text-3xl transition hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:cursor-default disabled:hover:brightness-100`}
                 >
                   <span>{player?.name}</span>
-                  {/* Out of flow, on the bar's top-right corner, so its arrival
-                      moves nothing: inline, it pushed the name sideways the
-                      moment it appeared, and names have no length cap, so
-                      holding room for it inline would squeeze every name on
-                      your own card for good (PLAN.md BD-19). It sits in the
-                      padding band the card already has. Opacity and scale only;
-                      reduced motion keeps the badge and drops the entrance. */}
                   {isSelf && waitingOnMe > 0 && (
                     <span
                       key={badge.arrivals}
@@ -180,8 +155,6 @@ const PlayerCard = ({
               onKickPlayer={onKickPlayer}
               allPlayers={allPlayers}
               roomId={roomId}
-              // F2's glance popover counts the offers pending between these two
-              // players (D6); the card face itself does not read them.
               offers={offers}
             />
           </div>

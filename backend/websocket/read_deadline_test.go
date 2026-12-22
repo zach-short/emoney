@@ -49,16 +49,6 @@ import (
 // Like handler_test.go, these run against the package-level Manager that
 // HandleWebSocket itself uses, isolated by a room code unique to each test.
 
-// shortPongWait shortens pongWait and pingPeriod for one test and restores
-// both afterwards: shortWriteWait's shape, and its safety argument - no test
-// here calls t.Parallel, and every goroutine a test here starts is joined
-// before it returns. Call it before starting the server, so that every
-// handler goroutine the test provokes is started after the write.
-//
-// The test values do not keep production's 9:10 ratio, on purpose. That
-// leaves 60ms for a pong to get back under -race on a loaded machine, which
-// is a test of the machine rather than of the mechanism. The ratio itself is
-// pinned by TestPongWaitAndPingPeriodAreTheValuesBoardRowThirtyOneChose.
 func shortPongWait(t *testing.T, wait, period time.Duration) {
 	t.Helper()
 	wasWait, wasPeriod := pongWait, pingPeriod
@@ -66,8 +56,6 @@ func shortPongWait(t *testing.T, wait, period time.Duration) {
 	t.Cleanup(func() { pongWait, pingPeriod = wasWait, wasPeriod })
 }
 
-// handlerServer serves HandleWebSocket on a real gin router, exactly as
-// handler_test.go does.
 func handlerServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
@@ -78,10 +66,6 @@ func handlerServer(t *testing.T) *httptest.Server {
 	return srv
 }
 
-// seatObserver puts an ordinary client in room, through Manager.AddClient
-// with a real conn from wsPairs, and returns what that conn receives. It is
-// the room's point of view: PLAYER_LEFT arriving on it is the proof that a
-// dropped peer was announced, not only removed from the map.
 func seatObserver(t *testing.T, room string) (*Client, <-chan []byte) {
 	t.Helper()
 	pair := wsPairs(t, 1)[0]
@@ -92,23 +76,6 @@ func seatObserver(t *testing.T, room string) (*Client, <-chan []byte) {
 	return observer, pair.got
 }
 
-// dialAndSeat opens a real connection through HandleWebSocket and seats it
-// as playerID, returning the client end of the conn and the server's *Client
-// for it.
-//
-// Seated through Manager.SeatClient rather than a JOIN frame, because a real
-// JOIN cannot succeed in a test binary: the JOIN case calls
-// controllers.GetPlayer, which reads config.DB (controllers/playerControllers.go,
-// GetPlayer), and config.DB is nil here, so the handler would panic before
-// seating anyone. SeatClient is the exact state change a successful JOIN makes
-// - handler.go calls it on the line after the IsActive check - and the
-// disconnect defer's PLAYER_LEFT guard reads nothing but the PlayerID it
-// writes.
-//
-// SeatClient writes PlayerID under Manager.mu; the handler's defer reads it
-// after RemoveClient has taken that same lock, so the two are ordered as long
-// as the seat lands before the read deadline fires. The pongWait these tests
-// use leaves hundreds of milliseconds for a seat that takes a few.
 func dialAndSeat(t *testing.T, srv *httptest.Server, room string, observer *Client, playerID, playerName string) (*websocket.Conn, *Client) {
 	t.Helper()
 	url := "ws" + strings.TrimPrefix(srv.URL, "http") + "/ws/room/" + room
@@ -135,9 +102,6 @@ func dialAndSeat(t *testing.T, srv *httptest.Server, room string, observer *Clie
 	return conn, server
 }
 
-// waitForPlayerLeft reads the observer's messages until PLAYER_LEFT for
-// playerID arrives, and returns when it did. Anything else arriving first
-// fails the test: nothing in these tests broadcasts anything but PLAYER_LEFT.
 func waitForPlayerLeft(t *testing.T, got <-chan []byte, playerID, playerName string, within time.Duration) time.Time {
 	t.Helper()
 	select {
@@ -169,30 +133,16 @@ func TestHandleWebSocketDropsAPeerThatStopsAnsweringPings(t *testing.T) {
 	srv := handlerServer(t)
 	observer, got := seatObserver(t, room)
 
-	// Taken before the dial, and so before the read loop arms its first
-	// deadline: the drop cannot legitimately come sooner than pongWait after
-	// this.
 	started := time.Now()
 
-	// Never read and never written from here on. It is still a live TCP
-	// peer - it acknowledges every ping at the transport level - which is
-	// what makes it a ghost rather than a closed conn: nothing ends the
-	// handler's ReadJSON except the deadline. The bound below is generous
-	// against pongWait and tiny against anything else that could end it,
-	// TCP's own give-up included.
 	dialAndSeat(t, srv, room, observer, "ghost", "Ghost")
 
 	arrived := waitForPlayerLeft(t, got, "ghost", "Ghost", pongWait+3*time.Second)
 
-	// The other direction matters as much, as it does for writeWait: a
-	// deadline that fires early drops a healthy player on a slow link. The
-	// tolerance is for timer granularity, not slack in the value.
 	if took := arrived.Sub(started); took < pongWait-pongWait/10 {
 		t.Fatalf("the ghost was dropped %v after connecting, before the %v deadline", took, pongWait)
 	}
 
-	// PLAYER_LEFT is sent after RemoveClient in the defer, so this is only
-	// confirming the seat is gone, not waiting for it.
 	waitForRoomSize(t, room, 1, time.Second)
 }
 
@@ -204,11 +154,6 @@ func TestHandleWebSocketKeepsAPeerThatAnswersPings(t *testing.T) {
 
 	peer, _ := dialAndSeat(t, srv, room, observer, "healthy", "Healthy")
 
-	// gorilla's default ping handler, plus a count. It is what a browser does
-	// with no frontend code: answer every ping with a pong. The peer sends
-	// nothing else, so the pongs are the only thing that can be keeping it
-	// seated. Set before the read loop starts, which is the goroutine that
-	// calls it.
 	var pings atomic.Int32
 	peer.SetPingHandler(func(data string) error {
 		pings.Add(1)
@@ -224,8 +169,6 @@ func TestHandleWebSocketKeepsAPeerThatAnswersPings(t *testing.T) {
 		}
 	}()
 
-	// Four whole deadlines. With no pong handler the first would drop the
-	// peer; with no ping loop there would be no pongs, and the same.
 	hold := 4 * pongWait
 	select {
 	case raw := <-got:
@@ -237,10 +180,6 @@ func TestHandleWebSocketKeepsAPeerThatAnswersPings(t *testing.T) {
 		t.Fatalf("the peer answered %d pings in %v; at least one per %v deadline is what kept it seated", n, hold, pongWait)
 	}
 
-	// The ordinary close still takes the ordinary exit, and waiting for its
-	// PLAYER_LEFT is also what joins this connection's handler and ping loop
-	// before shortPongWait's cleanup restores the values they read: the
-	// defer stops and joins the pinger before it broadcasts.
 	peer.Close()
 	select {
 	case <-readerDone:
@@ -289,17 +228,12 @@ func TestHandleWebSocketKeepsAPeerWhoseHandlerWasBusyPastTheDeadline(t *testing.
 
 	peer, server := dialAndSeat(t, srv, room, observer, "busy", "Busy")
 
-	// gorilla's default ping handler, plus a count, so the test can wait for
-	// two real round trips before it takes writeMu.
 	var pings atomic.Int32
 	peer.SetPingHandler(func(data string) error {
 		pings.Add(1)
 		return peer.WriteControl(websocket.PongMessage, []byte(data), time.Now().Add(time.Second))
 	})
 
-	// The client end answers pings (the handler above, which runs inside this
-	// read loop) and hands every message it receives to replies, where the
-	// ERROR reply will land.
 	replies := make(chan []byte, 16)
 	readerDone := make(chan struct{})
 	go func() {
@@ -324,9 +258,6 @@ func TestHandleWebSocketKeepsAPeerWhoseHandlerWasBusyPastTheDeadline(t *testing.
 		t.Fatalf("only %d ping round trips completed before writeMu is taken; the lock below would test nothing", n)
 	}
 
-	// Released once, by the test below or, if it fails first, by cleanup -
-	// which runs before the conns close, so no goroutine is left waiting on
-	// the lock.
 	var unlockOnce sync.Once
 	unlock := func() { unlockOnce.Do(server.writeMu.Unlock) }
 	server.writeMu.Lock()
@@ -346,10 +277,6 @@ func TestHandleWebSocketKeepsAPeerWhoseHandlerWasBusyPastTheDeadline(t *testing.
 	}
 	unlock()
 
-	// The ERROR could only be written after the unlock, so its arrival is the
-	// proof that the handler goroutine was inside that write, busy, for the
-	// whole window - rather than idle in ReadJSON, where the deadline would
-	// simply have been renewed by pongs.
 	select {
 	case raw := <-replies:
 		var msg struct {
@@ -363,8 +290,6 @@ func TestHandleWebSocketKeepsAPeerWhoseHandlerWasBusyPastTheDeadline(t *testing.
 		t.Fatal("the ERROR reply never arrived after writeMu was released")
 	}
 
-	// Without the re-arm, this is where the drop lands: the goroutine returns
-	// to ReadJSON a whole pongWait past its deadline and fails at once.
 	select {
 	case raw := <-got:
 		t.Fatalf("a peer whose own handler was busy for %v was dropped once the handler finished: the room got %s", busy, raw)
@@ -372,8 +297,6 @@ func TestHandleWebSocketKeepsAPeerWhoseHandlerWasBusyPastTheDeadline(t *testing.
 	}
 	waitForRoomSize(t, room, 2, time.Second)
 
-	// Close normally, for the same join-before-restore reason as the test
-	// above.
 	peer.Close()
 	select {
 	case <-readerDone:
@@ -385,11 +308,6 @@ func TestHandleWebSocketKeepsAPeerWhoseHandlerWasBusyPastTheDeadline(t *testing.
 }
 
 func TestPongWaitAndPingPeriodAreTheValuesBoardRowThirtyOneChose(t *testing.T) {
-	// TestWriteWaitIsTheValueBoardRowElevenChose's reasoning, on the read
-	// side. Too short is the silent direction - healthy players on poor links
-	// dropped in production with every gate green - and pingPeriod at or over
-	// pongWait is worse: every connection would be dropped between pings. This
-	// turns either edit into a red test that points at the reasoning.
 	if pongWait != 60*time.Second {
 		t.Fatalf("pongWait is %v, not the 60s board row 31 chose; the reasoning is on pongWait's doc comment in types.go - change it there first", pongWait)
 	}

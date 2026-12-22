@@ -13,7 +13,6 @@ type PropertyConfig struct {
 }
 
 var DefaultProperties = []PropertyConfig{
-	// Brown properties
 	{
 		Name:          "Mediterranean Avenue",
 		Group:         "brown",
@@ -37,7 +36,6 @@ var DefaultProperties = []PropertyConfig{
 		Images:        []string{"baltic-avenue-front"},
 	},
 
-	// Light Blue properties
 	{
 		Name:          "Oriental Avenue",
 		Group:         "light-blue",
@@ -72,7 +70,6 @@ var DefaultProperties = []PropertyConfig{
 		Images:        []string{"connecticut-avenue-front"},
 	},
 
-	// Pink properties
 	{
 		Name:          "St. Charles Place",
 		Group:         "pink",
@@ -107,7 +104,6 @@ var DefaultProperties = []PropertyConfig{
 		Images:        []string{"virginia-avenue-front"},
 	},
 
-	// Orange properties
 	{
 		Name:          "St. James Place",
 		Group:         "orange",
@@ -142,7 +138,6 @@ var DefaultProperties = []PropertyConfig{
 		Images:        []string{"new-york-avenue-front"},
 	},
 
-	// Red properties
 	{
 		Name:          "Kentucky Avenue",
 		Group:         "red",
@@ -177,7 +172,6 @@ var DefaultProperties = []PropertyConfig{
 		Images:        []string{"illinois-avenue-front"},
 	},
 
-	// Yellow properties
 	{
 		Name:          "Atlantic Avenue",
 		Group:         "yellow",
@@ -212,7 +206,6 @@ var DefaultProperties = []PropertyConfig{
 		Images:        []string{"marvin-gardens-front"},
 	},
 
-	// Green properties
 	{
 		Name:          "Pacific Avenue",
 		Group:         "green",
@@ -247,7 +240,6 @@ var DefaultProperties = []PropertyConfig{
 		Images:        []string{"pennsylvania-avenue-front"},
 	},
 
-	// Dark Blue properties
 	{
 		Name:          "Park Place",
 		Group:         "dark-blue",
@@ -311,14 +303,13 @@ var DefaultProperties = []PropertyConfig{
 		Images:        []string{"short-line-railroad-front"},
 	},
 
-	// Utilities
 	{
 		Name:          "Electric Company",
 		Group:         "utility",
 		Color:         "#959595",
 		Position:      12,
 		Price:         150,
-		RentPrices:    []int{4, 10}, // multiplier for dice roll (4x if 1 utility, 10x if both)
+		RentPrices:    []int{4, 10},
 		MortgageValue: 75,
 		Images:        []string{"electric-company-front"},
 	},
@@ -328,7 +319,7 @@ var DefaultProperties = []PropertyConfig{
 		Color:         "#959595",
 		Position:      28,
 		Price:         150,
-		RentPrices:    []int{4, 10}, // Multiplier for dice roll (4x if 1 utility, 10x if both)
+		RentPrices:    []int{4, 10},
 		MortgageValue: 75,
 		Images:        []string{"water-works-front"},
 	},

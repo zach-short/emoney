@@ -4,10 +4,6 @@ const noopSubscribe = () => () => {};
 
 const serverFalse = () => false;
 
-/**
- * Subscribes to a CSS media query. Returns `false` during SSR and on the
- * hydrating render, then the real value once mounted on the client.
- */
 export function useMediaQuery(query: string) {
   const subscribe = useCallback(
     (onChange: () => void) => {
@@ -29,7 +25,6 @@ export function useMediaQuery(query: string) {
   return useSyncExternalStore(subscribe, getSnapshot, serverFalse);
 }
 
-/** True when the app is running as an installed PWA. */
 export function useIsStandalone() {
   return useMediaQuery("(display-mode: standalone)");
 }
@@ -46,11 +41,6 @@ const getIsIOS = () => {
   );
 };
 
-/**
- * True on iOS. The user agent never changes for the life of the page, so
- * there is nothing to subscribe to -- this reads the value on the client
- * without an effect, and reports `false` to the server renderer.
- */
 export function useIsIOS() {
   return useSyncExternalStore(noopSubscribe, getIsIOS, serverFalse);
 }

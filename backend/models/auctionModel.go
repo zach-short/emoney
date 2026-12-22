@@ -22,25 +22,12 @@ import (
 // (D16): PropertyID is the open lot and Queue holds the deeds still to come,
 // already sorted by Property.PropertyIndex when the auction was created.
 type Auction struct {
-	// KickedPlayerID is whose estate this is. It is read to refuse a bid from
-	// the removed player themselves - they have no socket after the kick's
-	// force-close and no standing in the room, but the payload carries a
-	// player id and nothing else here would catch it.
 	KickedPlayerID bson.ObjectID `bson:"kickedPlayerId" json:"kickedPlayerId"`
 
-	// PropertyID is the open lot: the one deed bids are being taken on. A bid
-	// naming any other property is refused, which is also what makes a bid
-	// that arrives after its lot closed fail rather than land on the next one.
 	PropertyID bson.ObjectID `bson:"propertyId" json:"propertyId"`
 
-	// Queue is the deeds still to come, in PropertyIndex order, not including
-	// the open lot. Empty means this is the last lot and closing it ends the
-	// auction.
 	Queue []bson.ObjectID `bson:"queue" json:"queue"`
 
-	// HighBid is the current high bid on the open lot, in whole dollars. A lot
-	// opens at 0 and the minimum raise is 1 (D15), so "beats the high bid" and
-	// "is at least a dollar more" are the same comparison on integers.
 	HighBid int `bson:"highBid" json:"highBid"`
 
 	// HighBidderID is who placed HighBid, or nil when nobody has bid yet. A
@@ -50,12 +37,5 @@ type Auction struct {
 	// always present on the wire.
 	HighBidderID *bson.ObjectID `bson:"highBidderId" json:"highBidderId"`
 
-	// LotCount is how many deeds this auction runs through in total: the open
-	// lot plus everything in Queue at the moment handleKickPlayer opens it. It
-	// does not shrink as lots close - PropertyID and Queue already do that job
-	// - which is what lets a client derive the open lot's 1-based position as
-	// LotCount - len(Queue) and show "lot 2 of 4" even after a reload. Before
-	// this field the total was only ever stated in AUCTION_STARTED's transient
-	// lotCount, which a reloading client never sees again (PASSOFF.md row 27).
 	LotCount int `bson:"lotCount" json:"lotCount"`
 }

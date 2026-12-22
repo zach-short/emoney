@@ -7,9 +7,6 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   tone?: Tone;
 };
 
-// The primary action on `/create` and `/join`, which is why `identity` is the
-// default (D2). `/install` and the error fallback also use it and are not
-// among the three allowed places, so they pass `tone="plain"`.
 const Button = ({ className = "", tone = "identity", ...props }: ButtonProps) => {
   return (
     <button

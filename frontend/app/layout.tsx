@@ -19,10 +19,6 @@ export default function RootLayout({
   return (
     <>
       <html lang="en">
-        {/* The body/UI face (DESIGN.md D3(b)). Everything that does not name
-            a face of its own inherits Manrope from here; before this the default
-            was the system stack. Josefin stays the display face and is still
-            interpolated explicitly where it belongs. */}
         <body className={manrope.className}>
           <main>{children}</main>
           <Toaster />

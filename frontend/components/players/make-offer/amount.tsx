@@ -42,7 +42,6 @@ const Amount = ({
       updateOffer("request", { amount: newAmount });
     }
   };
-  // set the initial percent state by dividing the balance based on either offer.offer.amount or .request.amount depending on the type
   const [percent, setPercent] = useState(() => {
     if (!balance || balance === 0) return 0;
 
@@ -55,18 +54,12 @@ const Amount = ({
     return (requestAmount / balance) * 100;
   });
 
-  // D2: red and green mean money direction and nothing else here, and they
-  // never carry that meaning alone. `offer` is money leaving this player,
-  // `request` is money arriving, and the glyph says so without the colour.
   const sign = type === "offer" ? "\u2212" : "+";
 
   return (
     <div className="flex flex-col gap-2">
       <p className={`text-xl mt-4 font-semibold`}>
         {type === "offer" ? "Your" : `${name}'s`} balance:{" "}
-        {/* Was `balance.toLocaleString()`, which rendered `1,500` against the
-            player card's `$1875` for the same number. Both now go through the
-            one formatter (DESIGN.md D3(a)). */}
         <span className={numeralFace}>{formatMoney(balance)}</span>
       </p>
       <div className={`flex w-full items-center gap-x-3`}>

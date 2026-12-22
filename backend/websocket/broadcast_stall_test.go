@@ -12,44 +12,10 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-// These tests cover the third concurrency problem in this package, after the
-// room-map race (broadcast_race_test.go) and the one-writer-per-conn rule
-// (client_write_race_test.go): a write that never returns.
-//
-// gorilla writes with no deadline unless one is set, and nothing in this
-// package set one. A write to a peer whose socket buffers are full - a phone
-// that lost the network, a tab the browser froze - blocks until TCP gives up,
-// about fifteen minutes on Linux defaults. Broadcast used to do that write
-// while holding rm.mu.RLock(), so the next RemoveClient waited on
-// rm.mu.Lock(), and an RWMutex refuses new readers while a writer is waiting:
-// every later Broadcast in every room, and every join and leave in the
-// process, queued behind one dead socket. Not a panic and not a fatal - a
-// stall, and there is exactly one backend process.
-//
-// The fix is in two places and the tests pin the two halves separately.
-// Client.WriteJSON arms writeWait before every write, so no write outlives
-// it. Broadcast copies the room out under the read lock and fans out after
-// releasing it, so no network write happens under rm.mu at all and a panic in
-// the fan-out has no read lock to leak.
-//
-// The stalled peer is real, not simulated. stalledConn upgrades a socket the
-// way wsPairs does, but its peer never reads, and the server side is written
-// to until the kernel stops taking bytes; the next websocket write on it then
-// blocks the way a write to a dead phone does. wsPairs is not reused because
-// its drain goroutine is the one thing a stalled peer must not have.
-//
-// Every assertion that something returns is made with a timeout, because the
-// failure under test is a call that never returns, and a test that hangs
-// until go test's own ten-minute limit does not say which call hung.
-
-// stalledConn returns a server-side conn whose peer will never read another
-// byte and whose socket buffers are already full, so the next write on it
-// blocks until a deadline fires or the conn is closed. t.Cleanup closes it,
-// which is also what frees a write a failing test left blocked.
 func stalledConn(t *testing.T) *websocket.Conn {
 	t.Helper()
 
-	var upgrader websocket.Upgrader // no CheckOrigin: the dialer sends no Origin
+	var upgrader websocket.Upgrader
 	served := make(chan *websocket.Conn, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := upgrader.Upgrade(w, r, nil)
@@ -114,7 +80,7 @@ func stalledConn(t *testing.T) *websocket.Conn {
 	raw := server.UnderlyingConn()
 	filled := false
 	for _, chunk := range [][]byte{make([]byte, 64<<10), {0}} {
-		const attempts = 1 << 16 // 4 GiB of chunks, or 64 KiB of single bytes: far beyond any socket buffer
+		const attempts = 1 << 16
 		filled = false
 		for i := 0; i < attempts; i++ {
 			raw.SetWriteDeadline(time.Now().Add(200 * time.Millisecond))
@@ -141,8 +107,6 @@ func shortWriteWait(t *testing.T, d time.Duration) {
 	t.Cleanup(func() { writeWait = was })
 }
 
-// returnsWithin runs fn on its own goroutine and fails the test if it has not
-// returned after limit. fn must not call into t itself.
 func returnsWithin(t *testing.T, limit time.Duration, what string, fn func()) {
 	t.Helper()
 	done := make(chan struct{})
@@ -157,11 +121,6 @@ func returnsWithin(t *testing.T, limit time.Duration, what string, fn func()) {
 	}
 }
 
-// waitUntilWriting blocks until some goroutine holds client's writeMu - that
-// is, is inside Client.WriteJSON - so a test can be sure the write it wants to
-// observe has actually started before asserting anything about what that
-// write does or does not hold. TryLock is the probe: while it succeeds nobody
-// is writing, and the lock is handed straight back.
 func waitUntilWriting(t *testing.T, client *Client) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
@@ -200,18 +159,10 @@ func TestWriteJSONGivesUpOnAStalledPeerWhenTheDeadlinePasses(t *testing.T) {
 	if !isTimeout(err) {
 		t.Fatalf("WriteJSON returned %v after %v, want a timeout", err, took)
 	}
-	// The other direction matters as much: a deadline that fires early drops
-	// a slow but healthy peer. The tolerance is for timer granularity, not
-	// for slack in the value.
 	if took < writeWait-writeWait/10 {
 		t.Fatalf("WriteJSON gave up after %v, before the %v deadline", took, writeWait)
 	}
 
-	// Fatal to the conn, not only to the message (gorilla's SetWriteDeadline
-	// doc): the next write fails at once without waiting a second deadline.
-	// Broadcast relies on this to treat a timed-out client as dead, and it is
-	// what stops a goroutine queued behind the stalled one on writeMu from
-	// paying another writeWait for the same peer.
 	started = time.Now()
 	if err := client.WriteJSON(Message{Type: "PING"}); err == nil {
 		t.Fatal("a write after a timeout succeeded; gorilla should have latched the error")
@@ -262,13 +213,6 @@ func TestBroadcastPrunesAStalledPeerAndDeliversToTheRest(t *testing.T) {
 }
 
 func TestBroadcastToAStalledPeerDoesNotHoldTheHubLock(t *testing.T) {
-	// The process-wide half. While one goroutine is stuck writing to a
-	// stalled peer, the hub must still serve every other caller: a Lock
-	// taker - any join or leave, in any room - and a Broadcast to another
-	// room. Before the fix the first waited on the stuck goroutine's RLock,
-	// and the second then waited on the first, because an RWMutex refuses new
-	// readers while a writer is waiting. The deadline alone does not pass
-	// this test: it bounds the wait, and this asserts there is none.
 	shortWriteWait(t, 2*time.Second)
 	const promptly = 500 * time.Millisecond
 
@@ -314,11 +258,6 @@ func TestBroadcastToAStalledPeerDoesNotHoldTheHubLock(t *testing.T) {
 		rm.RemoveClient(joiner)
 	})
 
-	// Let the deadline end the stalled broadcast before writeWait is
-	// restored, so nothing is left running when this test returns. The
-	// margin is one second on purpose: the macOS kernel reopens the stalled
-	// socket on its own after about five (see stalledConn), and a wait that
-	// long would let a build with no deadline at all pass this test.
 	select {
 	case <-stuck:
 	case <-time.After(writeWait + time.Second):
@@ -327,15 +266,6 @@ func TestBroadcastToAStalledPeerDoesNotHoldTheHubLock(t *testing.T) {
 }
 
 func TestAPanicInsideTheFanOutDoesNotLeakTheHubLock(t *testing.T) {
-	// The second half of board row 11. Broadcast's RUnlock was not deferred,
-	// so any panic inside the fan-out left rm.mu read-locked for good: Gin's
-	// Recovery keeps the process up, every later Lock waits behind the leaked
-	// read lock, every later RLock waits behind that - the same stall a dead
-	// socket caused, with no TCP timeout to end it. The only panic that can
-	// reach the fan-out today is gorilla's concurrent-write one, which
-	// Client.writeMu makes unreachable, so a Client with no Conn stands in:
-	// WriteJSON on it dereferences nil, which is a panic from inside the loop
-	// like any other.
 	const room = "PANIC"
 	rm := NewRoomManager()
 	rm.AddClient(&Client{Conn: nil, Room: room, PlayerID: "broken", PlayerName: "Broken"})
@@ -374,11 +304,6 @@ func TestAPanicInsideTheFanOutDoesNotLeakTheHubLock(t *testing.T) {
 }
 
 func TestWriteWaitIsTheValueBoardRowElevenChose(t *testing.T) {
-	// Not a tautology. writeWait fails silently in exactly one direction: a
-	// value shortened to make these tests faster, or to drop dead peers
-	// sooner, drops healthy players on poor links in production with every
-	// other gate green. This turns that edit into a red test that points at
-	// the reasoning, so the number is changed there first.
 	if writeWait != 10*time.Second {
 		t.Fatalf("writeWait is %v, not the 10s board row 11 chose; the reasoning is on writeWait's doc comment in types.go and in the ledger step the row's DONE cell names - change it there first", writeWait)
 	}

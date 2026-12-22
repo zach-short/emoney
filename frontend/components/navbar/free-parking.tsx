@@ -79,11 +79,6 @@ const FreeParkingDialog = ({
           Cancel
         </div>
         <DrawerClose
-          // D2 promotes this pair into the money-direction tokens. It used
-          // to be green for ADD and BLUE for Collect, which encoded nothing:
-          // from the player's balance, adding to the pot is money out and
-          // collecting is money in. The glyph in the label carries the same
-          // thing without the colour.
           className={`flex-1 py-3 text-center bg-white rounded-md font-semibold ${
             type === "ADD" ? "text-money-out" : "text-money-in"
           }`}

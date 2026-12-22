@@ -3,25 +3,6 @@ import { Auction, Player, Property } from "@/types/schema";
 import { josephinBold, josephinNormal } from "../ui/fonts";
 import PropertyCard from "../property/cards/card";
 
-// The inside of the bidding sheet: the open lot, what it is worth so far, what
-// is still coming, the bid control, and -- for the Banker alone -- the hammer.
-//
-// Everything here is derived from `auction`, which is the Room document's
-// auction with the live-bid overlay already applied by `auction-bar.tsx`. This
-// component resolves nothing and fetches nothing; it renders what it is handed
-// and raises two callbacks.
-
-// The Banker's close moves a deed and a balance and cannot be undone from
-// inside this app, so it is one tap plus a Confirm -- the shape every other
-// banker write already uses (`player-card-content.tsx`'s add/remove dialog).
-// The confirm is an inline swap rather than a Dialog because this panel is
-// already inside a vaul Drawer and a second portal on top of it is a shape
-// nothing else in this codebase does.
-//
-// The backstop below is only a backstop: what actually protects the confirm is
-// that it is held against a high bid, so a bid landing while it is open closes
-// it (see `confirmingClose`). The timer is for the other case -- a Banker who
-// opened it and put the phone down with nobody bidding.
 const CONFIRM_BACKSTOP_MS = 30000;
 
 const Row = ({ label, value }: { label: string; value: string }) => (
@@ -52,26 +33,11 @@ const AuctionPanel = ({
   onPlaceBid: (propertyId: string, amount: number) => void;
   onCloseAuction: (propertyId: string, kickedPlayerId: string) => void;
 }) => {
-  // The smallest bid the server will take: a lot opens at $0 and the minimum
-  // raise is $1 (D15), which on whole dollars is exactly "beats the high bid".
   const minimum = auction.highBid + 1;
 
-  // The open lot's 1-based position, e.g. "2 of 4" -- PASSOFF.md row 27, the
-  // thing kick Phase 3's panel could not say. Derived from `auction.queue`,
-  // not `upcoming`: the latter drops any id that fails to resolve to a deed
-  // (auction-bar.tsx's filter), which would undercount how many are left.
-  // Guarded on lotCount rather than shown unconditionally: an auction opened
-  // by a pre-row-27 deploy and still running when this ships has no lotCount
-  // in Mongo, decodes to 0, and "2 of 0" would be a worse lie than saying
-  // nothing.
   const lotNumber =
     auction.lotCount > 0 ? auction.lotCount - auction.queue.length : null;
 
-  // The field follows the minimum until the player types in it, and starts
-  // following again the moment the lot changes or they place a bid. Following
-  // is what makes a fast auction usable -- the common action is "bid one more
-  // than whoever just bid" -- and stopping on the first keystroke is what keeps
-  // it from yanking a number out from under someone mid-type.
   const [typed, setTyped] = useState<string | null>(null);
 
   // The open confirm is stored as the high bid it was opened against, not as a
@@ -103,9 +69,6 @@ const AuctionPanel = ({
   const isTheKickedPlayer = currentPlayer?.id === auction.kickedPlayerId;
   const mayBid = !isRemoved && !isTheKickedPlayer;
 
-  // The same three rules `bidRejection` applies on the server, in the same
-  // order, so a refusal reads the same whichever side catches it. The server is
-  // still the authority -- these only save a round trip and an ERROR toast.
   const refusal = !amountIsWhole
     ? "Enter a whole number of dollars."
     : amount <= auction.highBid
@@ -130,12 +93,6 @@ const AuctionPanel = ({
     setConfirmingClose(false);
   };
 
-  // What the hammer will actually do, said out loud on the button. Three of the
-  // four outcomes send the deed to the Bank, and the one that does not moves
-  // real money, so the Banker should not have to infer which is about to
-  // happen. The balance check is D17's first check restated: the server
-  // re-checks it at settlement and sends the deed to the Bank if it fails, so
-  // this warns rather than promises.
   const winnerCanPay =
     highBidder !== undefined &&
     highBidder.isActive !== false &&
@@ -160,10 +117,6 @@ const AuctionPanel = ({
         {lot ? (
           <PropertyCard property={lot} />
         ) : (
-          // The lot resolves out of the kicked player's own deeds, which the
-          // room fetch carries. Missing means this screen is behind the
-          // broadcast that opened the lot, not that anything is broken -- the
-          // next refetch fills it in.
           <p className={`${josephinNormal.className} text-sm`}>
             Loading the open lot…
           </p>
@@ -174,10 +127,6 @@ const AuctionPanel = ({
         <p
           className={`${josephinNormal.className} rounded-md border border-neutral-700 p-3 text-xs text-neutral-300`}
         >
-          {/* The close writes {isMortgaged: false, developmentLevel: 0} on
-              every arm including the sale (D13), so the card above overstates
-              what is being sold. Saying so is the difference between a bid and
-              a guess. */}
           You are bidding on the deed alone —{" "}
           {lot.developmentLevel > 0 && "the buildings come off"}
           {lot.developmentLevel > 0 && lot.isMortgaged && " and "}
@@ -297,9 +246,6 @@ const AuctionPanel = ({
           </button>
         )
       ) : (
-        // There is no timer anywhere in the backend (D14), so a lot that looks
-        // stuck is a lot waiting on a person. Saying so is the difference
-        // between "the Banker hasn't called it" and "this app is broken".
         <p
           className={`${josephinNormal.className} text-center text-xs text-neutral-500`}
         >

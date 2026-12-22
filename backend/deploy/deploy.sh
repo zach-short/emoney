@@ -1,16 +1,4 @@
 #!/usr/bin/env bash
-#
-# Build the backend, ship the binary to the VM, restart the service.
-#
-#   EMONEY_HOST=zach@203.0.113.10 ./deploy/deploy.sh
-#
-# Optional env:
-#   EMONEY_ARCH        amd64 (GCP e2-micro, default) | arm64 (Oracle A1)
-#   EMONEY_HEALTH_URL  e.g. https://api.emoney.club -- verifies the deploy end to end
-#   EMONEY_REMOTE_DIR  default /opt/emoney
-#   EMONEY_SERVICE     default emoney
-#
-# Rollback:  ssh $EMONEY_HOST 'sudo mv /opt/emoney/emoney.prev /opt/emoney/emoney && sudo systemctl restart emoney'
 
 set -euo pipefail
 
@@ -25,7 +13,6 @@ REMOTE_DIR="${EMONEY_REMOTE_DIR:-/opt/emoney}"
 SERVICE="${EMONEY_SERVICE:-emoney}"
 HEALTH_URL="${EMONEY_HEALTH_URL:-}"
 
-# repo root (backend/), regardless of where this was invoked from
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 STAGE="$(mktemp -d)"
@@ -60,8 +47,6 @@ ssh "$HOST" "set -e
 
 if [[ -n "$HEALTH_URL" ]]; then
 	echo "==> health  $HEALTH_URL"
-	# /v1/rooms/:code/exists hits Mongo, so a 200 proves both the process and the
-	# database connection are live -- not just that something is listening.
 	for attempt in 1 2 3 4 5; do
 		code="$(curl -fsS -o /dev/null -w '%{http_code}' --max-time 10 \
 			"$HEALTH_URL/v1/rooms/HEALTH/exists" 2>/dev/null || true)"

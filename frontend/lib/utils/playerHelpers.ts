@@ -3,10 +3,6 @@ export interface PlayerGame {
   playerId: string;
 }
 
-// These run during the server render too -- `/room/[code]` reads the stored id
-// while rendering. Touching localStorage there threw, so a direct hit on a room
-// URL (a refresh, a bookmark, a shared link) returned a 500; the room only ever
-// worked when reached by client-side navigation from join/create.
 const hasStorage = () => typeof window !== "undefined" && !!window.localStorage;
 
 export const playerStore = {

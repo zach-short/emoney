@@ -36,20 +36,9 @@ func RemoveProperty(c *gin.Context)   {}
 // still for sale, and only then whether they can afford it.
 func propertyPurchaseRejection(buyer models.Player, property models.Property, price int) error {
 	if price < 1 {
-		// handlePropertyPurchase refuses this before PurchaseProperty is ever
-		// called, and says why there. Kept here for the reason transferRejection
-		// keeps its own copy of the transfer floor: the floor belongs to the
-		// money write rather than to one of its callers, and PurchaseProperty is
-		// exported. Without it, a negative price runs the balance $inc below
-		// backwards - the buyer is PAID for taking the deed.
 		return errors.New("a property purchase has to be at least $1")
 	}
 	if !buyer.IsActive {
-		// Board row 16, decided 2026-09-17: a removed player may not move money.
-		// The buyer is the actor here - they are spending their own balance on a
-		// deed - so this is the same "a frozen player may not act" half of the
-		// rule as freeParkingRejection and managePropertiesRejection, and not the
-		// banker question bankTransactionRejection answers.
 		return errors.New("a removed player cannot buy property")
 	}
 	if !property.PlayerID.IsZero() {
@@ -77,41 +66,11 @@ func propertyPurchaseRejection(buyer models.Player, property models.Property, pr
 		return fmt.Errorf("%s has already been bought", property.Name)
 	}
 	if buyer.Balance < price {
-		// The boundary is deliberate and matches transferRejection: `balance <
-		// price`, so spending the whole balance is allowed and leaves the buyer
-		// on $0. Going to zero is legal; going below it is what this row was
-		// about. Whether a player may go below zero at all is a room rule still
-		// to be built (TRIAGE.md D7/D9) - when that lands, this is the line it
-		// changes.
 		return fmt.Errorf("insufficient funds: buying %s for $%d is more than the $%d available", property.Name, price, buyer.Balance)
 	}
 	return nil
 }
 
-// PurchaseProperty hands a deed from the Bank to a buyer and takes the price
-// out of their balance, in one transaction, having decided the purchase from
-// values read inside it.
-//
-// Until 2026-09-22 it was two bare UpdateOnes on context.Background() with no
-// read, no session and no check of any kind - the counter-example the
-// transaction comments in websocket/websocketManager.go all point at. Both
-// halves of the hole it left are closed here: the price now has a floor and the
-// buyer a balance (propertyPurchaseRejection above), and the two writes now
-// commit or abort together, so a deed can no longer be handed over by a write
-// that lands while the charge that pays for it fails.
-//
-// It returns the property and the buyer as they were read inside the committed
-// transaction, because the caller needs their names for the notification and
-// the property's room for the event-history row. Reading them again after the
-// commit would be reading the state this purchase just changed; reading them
-// before it, which is what GetPropertyAndBuyer used to do on
-// context.Background(), is the untransacted read that made the floor unsafe in
-// the first place.
-//
-// The callback's error is returned unwrapped, as PlayerTransfer does and unlike
-// freeParking's "transaction failed: %w", because it is what the player is
-// shown: "a removed player cannot buy property" is a sentence, and
-// "transaction failed: a removed player cannot buy property" is a bug report.
 func PurchaseProperty(propertyID, buyerID bson.ObjectID, price int) (models.Property, models.Player, error) {
 	var property models.Property
 	var buyer models.Player
@@ -123,11 +82,6 @@ func PurchaseProperty(propertyID, buyerID bson.ObjectID, price int) (models.Prop
 	defer session.EndSession(context.Background())
 
 	_, err = session.WithTransaction(context.Background(), func(ctx context.Context) (interface{}, error) {
-		// Reset every captured variable at the top, because WithTransaction
-		// re-runs this callback on a write conflict. Same discipline as
-		// freeParking and handleCloseAuction, and for the same reason: a retry
-		// that inherits the previous attempt's values is deciding from state that
-		// was rolled back.
 		property, buyer = models.Property{}, models.Player{}
 
 		// Both documents are read HERE, inside the transaction and on ctx. The

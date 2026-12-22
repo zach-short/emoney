@@ -8,7 +8,6 @@ type ToasterProps = React.ComponentProps<typeof Sonner>
 const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
-      // The app is dark-only (D1); there is no theme to resolve.
       theme="dark"
       // The body face has to be named here, not inherited. sonner's own stylesheet
       // sets `font-family` directly on the toaster element
@@ -18,8 +17,6 @@ const Toaster = ({ ...props }: ToasterProps) => {
       // computed `ui-sans-serif` -- the system stack -- which is the exact surface
       // D3(b) was argued on. Any class here outranks `:where()`.
       className={`toaster group ${manrope.className}`}
-      // The room's notifications are top-center and were landing squarely on
-      // the room name in the sticky header (h-16). Clear it.
       offset={76}
       // A burst of socket frames stacked without limit -- every refetch in
       // `app/room/[code]/page.tsx` raises one. Three is the dial (PLAN.md

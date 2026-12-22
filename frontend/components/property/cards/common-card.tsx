@@ -63,10 +63,6 @@ const CommonPropertyCard = ({
           {property.name}
         </h2>
       </header>
-      {/* The deed stays exactly the deed (DESIGN.md "Rules that survive
-          unchanged" 6) -- what changes is the figures. Every amount below is a
-          right-aligned column, and a mono face is what makes the column line up
-          instead of ragging on digit width (D3(a)). */}
       <section className={`px-4 text-xs ${josephinNormal.className}`}>
         <h3 className={`pt-3 pb-1 text-center ${josephinBold.className}`}>
           RENT{" "}

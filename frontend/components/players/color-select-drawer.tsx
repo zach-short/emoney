@@ -12,54 +12,47 @@ import {
 import { useState } from "react";
 
 const colors = [
-  // Blues
-  { hex: "#93c5fd" }, // Blue 300
-  { hex: "#60a5fa" }, // Blue 400
-  { hex: "#3b82f6" }, // Blue 500
-  { hex: "#2563eb" }, // Blue 600
-  { hex: "#1d4ed8" }, // Blue 700
+  { hex: "#93c5fd" },
+  { hex: "#60a5fa" },
+  { hex: "#3b82f6" },
+  { hex: "#2563eb" },
+  { hex: "#1d4ed8" },
 
-  // Greens
-  { hex: "#6ee7b7" }, // Teal 300
-  { hex: "#2dd4bf" }, // Teal 400
-  { hex: "#4ade80" }, // Green 400
-  { hex: "#22c55e" }, // Green 500
-  { hex: "#16a34a" }, // Green 600
+  { hex: "#6ee7b7" },
+  { hex: "#2dd4bf" },
+  { hex: "#4ade80" },
+  { hex: "#22c55e" },
+  { hex: "#16a34a" },
 
-  // Yellows and Oranges
-  { hex: "#fde047" }, // Yellow 300
-  { hex: "#fbbf24" }, // Yellow 400
-  { hex: "#eab308" }, // Amber 500
-  { hex: "#f59e0b" }, // Amber 400
-  { hex: "#fb923c" }, // Orange 400
+  { hex: "#fde047" },
+  { hex: "#fbbf24" },
+  { hex: "#eab308" },
+  { hex: "#f59e0b" },
+  { hex: "#fb923c" },
 
-  // Reds and Pinks
-  { hex: "#f87171" }, // Red 400
-  { hex: "#ef4444" }, // Red 500
-  { hex: "#f43f5e" }, // Rose 500
-  { hex: "#ec4899" }, // Pink 500
-  { hex: "#b91c1c" }, // Red 700
+  { hex: "#f87171" },
+  { hex: "#ef4444" },
+  { hex: "#f43f5e" },
+  { hex: "#ec4899" },
+  { hex: "#b91c1c" },
 
-  // Purples
-  { hex: "#c084fc" }, // Purple 300
-  { hex: "#a78bfa" }, // Violet 400
-  { hex: "#8b5cf6" }, // Violet 500
-  { hex: "#d946ef" }, // Fuchsia 500
-  { hex: "#6d28d9" }, // Violet 700
+  { hex: "#c084fc" },
+  { hex: "#a78bfa" },
+  { hex: "#8b5cf6" },
+  { hex: "#d946ef" },
+  { hex: "#6d28d9" },
 
-  // Browns and Auburns
-  { hex: "#d97706" }, // Amber Brown 300
-  { hex: "#bb764c" }, // Copper Brown 400
-  { hex: "#a05a2c" }, // Auburn 500
-  { hex: "#b45309" }, // Brown 600
-  { hex: "#92400e" }, // Brown 700
+  { hex: "#d97706" },
+  { hex: "#bb764c" },
+  { hex: "#a05a2c" },
+  { hex: "#b45309" },
+  { hex: "#92400e" },
 
-  // Dark Shades
-  { hex: "#6b7280" }, // Neutral Gray 500
-  { hex: "#4b5563" }, // Slate 600
-  { hex: "#374151" }, // Cool Gray 700
-  { hex: "#1f2937" }, // Gray 800
-  { hex: "#111827" }, // Black 900
+  { hex: "#6b7280" },
+  { hex: "#4b5563" },
+  { hex: "#374151" },
+  { hex: "#1f2937" },
+  { hex: "#111827" },
 ];
 
 interface ColorSelectProps {
@@ -89,8 +82,6 @@ export function ColorSelect({ onColorSelect }: ColorSelectProps) {
         className={`max-h-[80vh] overflow-y-auto px-2 pb-4`}
       >
         <DrawerHeader>
-          {/* `hidden` took the title out of the accessibility tree too, leaving
-              the sheet unnamed. sr-only keeps it for screen readers. */}
           <DrawerTitle className={`sr-only`}>Select Color</DrawerTitle>
           <DrawerDescription className={`sr-only`}>
             Choose a color for this player.

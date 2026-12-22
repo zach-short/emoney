@@ -37,11 +37,6 @@ const ManageProperties = ({ player, currentPlayer, onManageProperties }: p) => {
   }>({ group: null, properties: undefined });
   const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
 
-  // One gate for the whole drawer. This used to be asked two different ways --
-  // `player.id === currentPlayer.id` for the mortgage controls and
-  // `currentPlayer.id === property.playerId` for the tap target -- which can
-  // disagree, and whose second branch only ever toggled a selection overlay
-  // with nothing behind it. Another player's card is a read-only deed browser.
   const isOwnCard = currentPlayer?.id === player?.id;
 
   const groupedProperties = Object.entries(
@@ -54,10 +49,6 @@ const ManageProperties = ({ player, currentPlayer, onManageProperties }: p) => {
     }, {} as Record<string, Property[]>)
   );
 
-  // Re-seed the house counter from the server whenever a different group is
-  // opened or the player's properties come back changed over the socket.
-  // Done during render rather than in an effect so the counter can never be
-  // painted against a set of properties it wasn't computed from.
   if (
     selectedGroup &&
     player.properties &&
@@ -102,7 +93,6 @@ const ManageProperties = ({ player, currentPlayer, onManageProperties }: p) => {
       allPropertiesInGroup[1],
     ];
     const ownsFullSet = doesPlayerOwnFullSet(property, group);
-    // if player doesnt have all the cards in set or if its railroad/utility cannot buy houses
     if (!ownsFullSet) {
       return "You do not own all properties in this group.";
     }
@@ -136,15 +126,6 @@ const ManageProperties = ({ player, currentPlayer, onManageProperties }: p) => {
     onManageProperties?.(totalCost, "HOUSES", propertyCounts, currentPlayer.id);
   };
 
-  // const handleSellToBank = (property: Property) => {
-  //   onManageProperties(
-  //     property?.isMortgaged ? -property.price / 2 : -property.price,
-  //     "SELL",
-  //     [{ propertyId: property.id }],
-  //     currentPlayer.id
-  //   );
-  // };
-
   const handleMortgage = (property: Property) => {
     onManageProperties?.(
       -property.price / 2,
@@ -169,9 +150,6 @@ const ManageProperties = ({ player, currentPlayer, onManageProperties }: p) => {
     const totalPropertiesAvailable =
       totalHotelsAvailable + totalHousesAvailable;
 
-    // The counts were only ever rebuilt from the group's server-side
-    // development levels plus the net change, never from their own previous
-    // value, so they are a plain function of the counter.
     const initialHouses = countHouses(properties);
     const propertyCounts = distributeHouses(
       properties,
@@ -349,15 +327,6 @@ const ManageProperties = ({ player, currentPlayer, onManageProperties }: p) => {
                   )
                 </button>
               )}
-              {/* {property.developmentLevel === 0 && canMortgage && (
-                <button
-                  className="bg-gray-600 text-white p-2 rounded text-sm"
-                  onClick={() => handleSellToBank(property)}
-                >
-                  Sell to Bank ($
-                  {Math.floor(property?.isMortgaged ? 0 : property.price / 2)})
-                </button>
-              )} */}
             </div>
           </>
         )}
@@ -432,11 +401,6 @@ const ManageProperties = ({ player, currentPlayer, onManageProperties }: p) => {
 const countHouses = (properties: Property[]) =>
   properties.reduce((sum, p) => sum + p.developmentLevel, 0);
 
-/**
- * Spreads `houseDifference` houses across a group as evenly as Monopoly's
- * even-build rule requires, starting from each property's current level.
- * Pure: the same group and difference always give the same distribution.
- */
 const distributeHouses = (
   properties: Property[],
   houseDifference: number

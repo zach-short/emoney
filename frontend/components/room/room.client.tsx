@@ -82,9 +82,6 @@ const RoomView = ({
     disposition: KickPlayerPayload["disposition"],
     successorPlayerId?: string,
   ) => void;
-  // The current player's pending offers, both directions, and the two sends.
-  // They go to every card: your own card's name opens the inbox, another
-  // player's opens the form to make them an offer.
   offers: Offer[];
   onCreateOffer: (offer: OfferNoID) => void;
   onRespondOffer: (
@@ -98,21 +95,10 @@ const RoomView = ({
   const allPlayers = [...otherPlayers, currentPlayer];
   return (
     <div className="min-h-screen w-full relative flex flex-col">
-      {/* A real header box rather than a zero-height sticky wrapper holding two
-          absolutely positioned children -- the old one was `bg-white` on a black
-          page and only stayed invisible because nothing gave it height. */}
-      {/* Translucent with an 8px blur (D4; PLAN.md section 3 dials), so the
-          card strip visibly passes under the header instead of vanishing at a
-          hard edge. The header is thin -- more blur than this reads as smear
-          rather than depth, which is why its dial is lower than the scrim's.
-          The border is the bottom edge the opaque version never needed. */}
       <header
         className="sticky top-0 z-50 border-b border-white/10 bg-black/60 backdrop-blur-[8px]"
       >
         <div className="relative flex h-16 items-center justify-center px-4">
-          {/* A name is a word and keeps the display face; a code is a string of
-              characters that has to be read out loud and typed by someone else,
-              so it gets the numeral face (DESIGN.md D3(a)). */}
           <div
             className={`${
               room?.name ? josephinBold.className : numeralFace
@@ -130,9 +116,6 @@ const RoomView = ({
             roomCode={room?.code}
           />
         </div>
-        {/* Inside the sticky header, below the title row, so a live auction
-            travels with it and pushes the cards down instead of covering the
-            bottom of one. Renders nothing when no auction is running. */}
         <AuctionBar
           room={room}
           allPlayers={allPlayers}
@@ -144,10 +127,6 @@ const RoomView = ({
         />
       </header>
       <div className="flex-1 flex items-center justify-center py-6">
-        {/* Below `lg` this stays the swipe strip the phone layout wants. At
-            `lg` it wraps into a centred grid instead: a mouse has no swipe,
-            and the strip was clipping the last player off the right edge with
-            `hide-scrollbar` removing the only clue that they existed. */}
         <div
           className="w-full flex gap-4 px-4 overflow-x-auto snap-x snap-mandatory hide-scrollbar
             lg:mx-auto lg:max-w-[1160px] lg:flex-wrap lg:justify-center lg:gap-6 lg:overflow-x-visible lg:snap-none"

@@ -151,44 +151,10 @@ type Client struct {
 func (c *Client) WriteJSON(message Message) error {
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
-	// Unchecked on purpose: gorilla's SetWriteDeadline only records the time
-	// and always returns nil.
 	c.Conn.SetWriteDeadline(time.Now().Add(writeWait))
 	return c.Conn.WriteJSON(message)
 }
 
-// pingLoop pings the client every period until stop is closed or a ping fails
-// to write. HandleWebSocket runs one per connection, on its own goroutine, and
-// the pong each ping asks for is what renews the read deadline there - see
-// pongWait. period is a parameter rather than a read of pingPeriod in here so
-// that the read happens on the handler's goroutine, before the go statement,
-// where a test that shortens pingPeriod is already ordered against it.
-//
-// A failed ping ends the loop and does nothing else. It mirrors gorilla's own
-// writePump (examples/chat/client.go, the ticker arm), which returns on the
-// same error: a ping that cannot be written means the conn is dead or
-// closing, and the read side is what notices and cleans up - the read
-// deadline fires, or the close already made ReadJSON fail.
-//
-// stop is closed by HandleWebSocket's disconnect defer, after conn.Close(),
-// and the defer then waits for this loop to return. Board row 31, build-level
-// call: an explicit stop and a join, rather than letting the loop find the
-// closed conn on its next tick. The loop would exit either way, but on its
-// next tick, up to one pingPeriod - 54 seconds - after the close, and that
-// last tick reads writeWait. The tests in this package shorten writeWait
-// (broadcast_stall_test.go), and they are safe only because every goroutine
-// a test starts is joined before it returns; a loop left to die on its own
-// would read writeWait against the next test's write of it, unordered. The
-// join costs the defer nothing measurable: the conn is closed first, so a
-// ping in flight, or one queued on writeMu behind a Broadcast, fails at once.
-// To reverse the call, drop stop and the join and return only on a failed
-// write; nothing else depends on it.
-//
-// Nothing in here panics - gorilla's one writer panic, the concurrent write,
-// is what writeMu rules out - and that matters more here than elsewhere,
-// because this goroutine is not the handler's: Gin's Recovery (gin.Default,
-// main.go) catches a panic on the handler's goroutine, not on this one, and a
-// panic here would take down the one backend process.
 func (c *Client) pingLoop(period time.Duration, stop <-chan struct{}) {
 	ticker := time.NewTicker(period)
 	defer ticker.Stop()
@@ -215,7 +181,6 @@ func (c *Client) pingLoop(period time.Duration, stop <-chan struct{}) {
 func (c *Client) writePing() error {
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
-	// Unchecked for WriteJSON's reason: SetWriteDeadline only records the time.
 	c.Conn.SetWriteDeadline(time.Now().Add(writeWait))
 	return c.Conn.WriteMessage(websocket.PingMessage, nil)
 }

@@ -70,10 +70,6 @@ func HandleWebSocket(c *gin.Context) {
 
 	Manager.AddClient(client)
 
-	// One ping loop per connection, started only once the manager knows the
-	// client, and stopped and joined by the defer below. Why a stop and a join
-	// rather than letting it die on its next failed ping is on pingLoop in
-	// types.go.
 	stopPinging := make(chan struct{})
 	pingerDone := make(chan struct{})
 	period := pingPeriod
@@ -85,26 +81,9 @@ func HandleWebSocket(c *gin.Context) {
 	defer func() {
 		Manager.RemoveClient(client)
 		conn.Close()
-		// After the close, so a ping in flight fails at once rather than
-		// waiting out writeWait, and before PLAYER_LEFT, so that anything
-		// that sees PLAYER_LEFT knows this connection's pinger is gone too.
 		close(stopPinging)
 		<-pingerDone
 
-		// Every conn carries PlayerID "" from the upgrade until its JOIN
-		// succeeds (SeatClient's comment in websocketManager.go), and this
-		// goroutine is the only writer to its own client.PlayerID, so
-		// reading it unlocked here is the same safe case SeatClient itself
-		// documents - not a race. The guard exists because an unseated conn
-		// has no name to put in the sentence below: without it, PLAYER_LEFT
-		// goes out with notification " has left the game", a leading space
-		// and no subject. Broadcast's own empty-notification guard
-		// (emptyNotification, websocketManager.go) does not catch this -
-		// the string itself is not empty, only the name inside it is. A
-		// kicked player's refused reconnect (the !player.IsActive check in
-		// the JOIN case below) is what makes this the common path rather
-		// than a rare one: their browser reconnects, JOIN is refused, and
-		// the conn closes with PlayerID still "".
 		if client.PlayerID != "" {
 			Manager.Broadcast(roomCode, Message{
 				Type: "PLAYER_LEFT",
@@ -180,9 +159,6 @@ func HandleWebSocket(c *gin.Context) {
 						continue
 					}
 
-					// Seated through the manager rather than assigned directly:
-					// CloseClientByPlayerID scans these fields from another
-					// player's goroutine. See SeatClient in websocketManager.go.
 					Manager.SeatClient(client, playerId, player.Name)
 
 					Manager.Broadcast(roomCode, Message{
@@ -195,11 +171,6 @@ func HandleWebSocket(c *gin.Context) {
 					})
 				}
 			}
-		// Every ERROR reply below goes back on this player's own conn through
-		// client.WriteJSON rather than conn.WriteJSON, because another player's
-		// action can be fanning out to this same conn from their reader
-		// goroutine at the same instant. Only the per-client lock orders the
-		// two - see the Client doc comment in types.go.
 		case "PURCHASE_PROPERTY":
 			if err := Manager.handlePropertyPurchase(client, message); err != nil {
 				client.WriteJSON(Message{
@@ -242,12 +213,6 @@ func HandleWebSocket(c *gin.Context) {
 					Payload: err.Error(),
 				})
 			}
-		// The two auction cases. Both reply with ERROR on the sender's own
-		// conn like every case above, and for PLACE_BID that reply is the
-		// feature rather than a formality: a bid refused for insufficient
-		// funds (D17) is the first rejection a player will meet that the rest
-		// of this app would have allowed, and the browser's ERROR toast is the
-		// only thing that tells them it happened.
 		case "PLACE_BID":
 			if err := Manager.handlePlaceBid(client, message); err != nil {
 				client.WriteJSON(Message{
@@ -262,14 +227,6 @@ func HandleWebSocket(c *gin.Context) {
 					Payload: err.Error(),
 				})
 			}
-		// The two trade cases (offers.go). Their successes are the first
-		// messages in this package that go to one player rather than the
-		// room - RoomManager.SendTo - and their ERROR replies go back on the
-		// sender's own conn like every case above. For RESPOND_OFFER that
-		// reply carries the sentence that makes a refused accept make sense:
-		// "Alice doesn't own Baltic Avenue" is the whole of what a player
-		// learns when two offers named the same deed and the other one
-		// settled first.
 		case "CREATE_OFFER":
 			if err := Manager.handleCreateOffer(client, message); err != nil {
 				client.WriteJSON(Message{

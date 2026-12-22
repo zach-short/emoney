@@ -37,8 +37,6 @@ const SelectColorProperties = ({
   }
 
   const handlePropertySelect = (property: Property) => {
-    // `canPurchase` defaulted to false and the only call site (navbar) never
-    // passed it, so this guard never ran -- you could buy your way negative.
     if (player.balance < property.price) {
       toast.error(
         `Insufficient funds to purchase ${property.name} ($${property.price})`
@@ -109,10 +107,6 @@ const SelectColorProperties = ({
             <div className="bg-gray-800 rounded-lg p-4">
               <div className="flex justify-between">
                 <span>{player.name}</span>
-                {/* Was `text-yellow-400`: a money figure wearing the
-                    identity colour, which D2 reserves for the wordmark and
-                    the three primary actions. A purchase is money out, so it
-                    takes the money-out token and the signed delta. */}
                 <span className={`text-money-out ${numeralFace}`}>
                   {formatMoney(newBalance)} ({"\u2212"}
                   {formatMoney(selectedProperty.price)})

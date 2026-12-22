@@ -5,11 +5,6 @@ import (
 	"testing"
 )
 
-// ExtractPropertyDetails is the only function on the property-management path
-// that touches no database, so it is the only one testable end to end here.
-// HandleHouseManagement and HandlePropertySaleMortgage both open with
-// config.DB.Collection, which is a nil *mongo.Database in a test binary.
-
 func TestExtractPropertyDetailsRejectsNonArray(t *testing.T) {
 	_, err := ExtractPropertyDetails(map[string]any{"propertyId": "abc"})
 
@@ -105,8 +100,6 @@ func TestExtractPropertyDetailsDefaultsMissingCountToZero(t *testing.T) {
 }
 
 func TestExtractPropertyDetailsDefaultsNonNumericCountToZero(t *testing.T) {
-	// Same defaulting, reached a second way: encoding/json produces float64 for
-	// every number, so a count sent as a JSON string misses the float64 arm.
 	details, err := ExtractPropertyDetails([]any{
 		map[string]any{"propertyId": "abc", "count": "3"},
 	})

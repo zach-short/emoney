@@ -30,7 +30,6 @@ if [[ -t 1 ]]; then B=$'\033[1m'; D=$'\033[2m'; O=$'\033[0m'; else B=''; D=''; O
 say() { printf '%s==>%s %s\n' "$B" "$O" "$*"; }
 die() { printf 'emoney: %s\n' "$*" >&2; exit 1; }
 
-# name:one-line description — single source of truth for both the menu and completion
 COMMANDS=(
   "deploy:Build and promote frontend/ to production via the Vercel CLI"
   "api:Build backend/ and ship the binary to the VM (needs EMONEY_HOST)"
@@ -88,10 +87,6 @@ cmd_dev() {
 }
 
 cmd_gates() {
-  # `tsc --noEmit` is the weaker of the two and should not be trusted alone: it passed for
-  # months over a Room type that named a `roomCode` field the API has never sent, because
-  # a type that is fiction still typechecks. There are no tests and no linter here, so the
-  # build plus walking the app is the whole gate.
   cd "$ROOT/frontend"
   say "typecheck"
   npx tsc --noEmit
@@ -102,8 +97,6 @@ cmd_gates() {
 cmd_health() {
   local code room="${1:-HEALTH}"
 
-  # /v1/rooms/:code/exists hits Mongo, so a 200 proves the process AND the database, not
-  # just that something is listening on the port.
   say "api     $API"
   code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$API/v1/rooms/$room/exists" || true)"
   printf '    %-28s %s\n' "/v1/rooms/$room/exists" "${code:-no response}"
@@ -112,11 +105,6 @@ cmd_health() {
   code="$(curl -sL -o /dev/null -w '%{http_code}' --max-time 10 "$SITE/" || true)"
   printf '    %-28s %s\n' "/" "${code:-no response}"
 
-  # This is the check worth having. A direct hit on a room URL returned 500 in production
-  # for the life of the app: app/room/[code]/page.tsx read localStorage while rendering,
-  # which throws on the server, and nobody noticed because you only ever *arrive* at a room
-  # by client-side navigation from join/create. A root-only health check stays green
-  # straight through that. Refreshing mid-game is the thing that has to work.
   code="$(curl -sL -o /dev/null -w '%{http_code}' --max-time 10 "$SITE/room/$room" || true)"
   printf '    %-28s %s%s\n' "/room/$room" "${code:-no response}" \
     "$([[ "$code" == "200" ]] || echo "   <- direct room URL is broken")"
@@ -125,11 +113,6 @@ cmd_health() {
 cmd_room() {
   local code="${1:-}"
   [[ -n "$code" ]] || die "usage: emoney room <code>"
-  # python3 rather than jq: jq is not guaranteed on this machine, python3 is.
-  # Note the room's code comes back as `code` — the frontend Room type called it
-  # `roomCode` for months and silently read undefined.
-  # Quotes inside f-string braces only parse on Python 3.12+, so every value is pulled
-  # into a local first. Keeps this working on whatever python3 the machine happens to have.
   curl -fsS --max-time 10 "$API/v1/rooms/$code/players" | python3 -c '
 import json, sys
 
@@ -186,8 +169,6 @@ cmd___complete() {
   done
 }
 
-# Same table drives an fzf picker on bare invocation — only when it'd actually be
-# interactive, so a cron job or `emoney health | something` never gets asked anything.
 interactive_pick() {
   local lines
   lines="$(for entry in "${COMMANDS[@]}"; do

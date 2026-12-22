@@ -6,11 +6,6 @@ import { josephinBold } from "@/components/ui/fonts";
 import { DeedPopover } from "@/components/property/deed-popover";
 import MakeOffer from "./make-offer";
 
-// Every user-facing string in one place. Warm register, matching the kick
-// family. Two of these lines carry the feature's honesty and are worth
-// reading twice: `noteCaption` is what stops a player reading a note as a
-// rule the app is enforcing, and `acceptWarning` is what stops a stray tap
-// moving deeds and cash that nothing in this app can move back.
 const copy = {
   title: "Your offers",
   forYou: "Waiting on you",
@@ -37,14 +32,6 @@ const copy = {
   someone: "Someone",
 };
 
-// A deed named inside an offer. Below `lg` it is the plain text it always was;
-// at `lg` it is F1's popover trigger (D6) -- and this is F1's strongest case,
-// because an offer names deeds whose terms are otherwise unreachable from here.
-// There is no path at all from an offer to a rent ladder today.
-//
-// Two renderings rather than one element that stops responding below `lg`, so
-// that a phone never has a focusable control in its tab order that does
-// nothing -- the mistake `property/cards/card-container.tsx` documents.
 const DeedName = ({ deed }: { deed: Property }) => (
   <>
     <span className={`lg:hidden`}>{deed.name}</span>
@@ -83,9 +70,6 @@ const describeSide = (side: Trade, deeds: Map<string, Property>) => {
   return (
     <>
       {parts.map((part, index) => (
-        // Keyed on the deed id, never on position (PLAN.md section 5): every
-        // refetch replaces the room object whole, so these arrays are rebuilt
-        // with new identities on every socket message.
         <Fragment key={part.key}>
           {index > 0 && (index === parts.length - 1 ? " and " : ", ")}
           {part.node}
@@ -113,14 +97,6 @@ const Note = ({ heading, note }: { heading: string; note: string }) => (
   </div>
 );
 
-// The inbox behind your own name on your own card: every pending offer made
-// to you, with accept / counter / decline, and every one you have made, with
-// withdraw. It is a drawer on the card rather than a row in the menu because
-// the card is where the other trade controls live, and because the badge on
-// the name is the only thing that outlasts the four-second toast.
-//
-// A counter is the offer form again, pre-filled from the original and sent
-// with its id -- one protocol, not a second one (`MakeOffer`, `counterOf`).
 const OffersInbox = ({
   offers,
   currentPlayer,
@@ -156,8 +132,6 @@ const OffersInbox = ({
 
   if (countering) {
     const sender = allPlayers.find((p) => p?.id === countering.fromPlayerId);
-    // The sender left the room between the tap and this render: nothing to
-    // counter to. Fall back to the list, where the offer will show or not.
     if (!sender) {
       setCountering(null);
       return null;
@@ -238,10 +212,6 @@ const OffersInbox = ({
                           onClick={() => {
                             onRespondOffer(o.id, "ACCEPT");
                             setConfirmingId(null);
-                            // Closed so the room, not this list, is what the
-                            // player sees the trade land on. The refetch the
-                            // OFFER_ACCEPTED broadcast triggers removes the
-                            // offer from here either way.
                             onClose();
                           }}
                         >

@@ -1,21 +1,5 @@
 package models
 
-// These tests pin how the document structs in this package go over the two
-// wires that carry them - BSON to Atlas, and JSON to the browser - at exactly
-// the points where a driver upgrade can change the answer with every gate
-// green. Each one was run against mongo-driver v1.17.10 first, on 2026-09-17,
-// before the v1 -> v2 migration (board row 23), again on 2026-09-23 on main's
-// tip (c5e8172) before the migration was rebuilt there, and again on 2026-09-25
-// on main's tip (4234315) before it was rebuilt a third time; the migration
-// then had to keep every one of them passing. They stay because the next
-// driver bump has the same failure mode: a codec default that moves,
-// compiles, and is wrong in production.
-//
-// Nothing here touches Mongo. bson.Marshal and bson.Unmarshal run the same
-// codecs the driver runs on the wire, so this is the half of a round trip that
-// a machine with no database can still prove; the other half is the deploy's
-// health check and the runtime pass.
-
 import (
 	"encoding/json"
 	"strings"
@@ -51,12 +35,6 @@ func TestPropertyWithNoOwnerCarriesNoPlayerIdKey(t *testing.T) {
 	}
 }
 
-// SELL (manager/propertyManager.go), the kick's BANK disposition and every
-// auction close write {"playerId": null} rather than unsetting the key, and
-// every later read decodes that null into the non-pointer PlayerID. It has to
-// come back as the zero ObjectID and not as an error, or GetAvailableProperties
-// and GetPlayersInRoom would fail on any room where a deed ever went back to
-// the Bank.
 func TestPropertyDecodesANullPlayerIdAsNoOwner(t *testing.T) {
 	id := bson.NewObjectID()
 	doc := rawOf(t, bson.M{"_id": id, "playerId": nil, "name": "Boardwalk"})
@@ -73,9 +51,6 @@ func TestPropertyDecodesANullPlayerIdAsNoOwner(t *testing.T) {
 	}
 }
 
-// handleKickPlayer opens an auction with a write filtered on {"auction": nil},
-// and the last close $unsets the key. A room that has never had an auction has
-// to look the same on the wire as one whose auction ended: no key at all.
 func TestRoomWithNoAuctionCarriesNoAuctionKey(t *testing.T) {
 	raw := rawOf(t, Room{ID: bson.NewObjectID(), Code: "ABCDEF", Name: "wire"})
 
@@ -84,10 +59,6 @@ func TestRoomWithNoAuctionCarriesNoAuctionKey(t *testing.T) {
 	}
 }
 
-// The browser reads Room.auction straight out of GET /rooms/:code/players. An
-// empty queue has to reach it as [] and no bidder as null with the key present
-// (auctionModel.go says why), so both are pinned across the BSON round trip
-// and the JSON encoding that follows it.
 func TestAuctionRoundTripKeepsItsShape(t *testing.T) {
 	in := Room{
 		ID:   bson.NewObjectID(),
@@ -169,9 +140,6 @@ func TestAuctionLotCountIsAlwaysWrittenAsAnInteger(t *testing.T) {
 	}
 }
 
-// frontend/types/schema.ts types every id as a string. Gin marshals these
-// structs with encoding/json, so this is the ObjectID's own MarshalJSON, and
-// the browser would break on any other shape.
 func TestObjectIDsReachTheBrowserAsHexStrings(t *testing.T) {
 	id := bson.NewObjectID()
 
@@ -184,9 +152,6 @@ func TestObjectIDsReachTheBrowserAsHexStrings(t *testing.T) {
 	}
 }
 
-// GetPlayersInRoom sorts the event history on timestamp descending. That is a
-// time order only if the field is a BSON DateTime, and the value has to come
-// back as the same instant, in UTC, at the millisecond precision BSON keeps.
 func TestTimestampsAreStoredAsDateTime(t *testing.T) {
 	stamp := time.Date(2026, 9, 17, 12, 34, 56, 789_000_000, time.UTC)
 	raw := rawOf(t, EventHistory{ID: bson.NewObjectID(), RoomID: bson.NewObjectID(), TimeStamp: stamp, Event: "wire"})
@@ -207,15 +172,6 @@ func TestTimestampsAreStoredAsDateTime(t *testing.T) {
 	}
 }
 
-// Offers (offerModel.go, board row 18) landed after the six pins above were
-// written, and the migration that carried v2 onto main had to cover them too
-// (2026-09-23). Every Offer read in websocket/offers.go and
-// controllers/offerControllers.go filters on {"status": <OfferStatus>} - a
-// string-kinded named type, matched against the string the document was
-// stored with - and the inbox reads counterOf and the two properties arrays
-// straight out of the JSON. If the named-string codec, the nil pointer's null
-// or the empty slice's [] ever moved, every inbox would be empty and no offer
-// could be answered, with every gate green.
 func TestOfferKeepsItsShapeOnBothWires(t *testing.T) {
 	deed := bson.NewObjectID()
 	in := Offer{

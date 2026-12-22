@@ -22,21 +22,15 @@ import (
 // conns below are real, upgraded by an httptest.Server the same way handler.go
 // upgrades a player's. `go test -race` is the gate these tests exist for.
 
-// wsPair is one upgraded connection: the server side, which is what
-// RoomManager writes to, and a channel of what the client side received.
 type wsPair struct {
 	server *websocket.Conn
 	got    chan []byte
 }
 
-// wsPairs starts one httptest.Server that upgrades every request, dials it n
-// times, and returns the n resulting pairs. A goroutine per client side drains
-// reads into a buffered channel so a live conn's WriteJSON never blocks on a
-// full socket buffer, and never blocks the drain either.
 func wsPairs(t *testing.T, n int) []wsPair {
 	t.Helper()
 
-	var upgrader websocket.Upgrader // no CheckOrigin: the dialer sends no Origin
+	var upgrader websocket.Upgrader
 	served := make(chan *websocket.Conn, n)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := upgrader.Upgrade(w, r, nil)
@@ -83,17 +77,6 @@ func wsPairs(t *testing.T, n int) []wsPair {
 	return pairs
 }
 
-// killConn closes a server-side conn and latches its write error, so every
-// later WriteJSON on it fails immediately and Broadcast takes the prune path
-// every single iteration.
-//
-// The latching matters for more than determinism. gorilla/websocket allows one
-// concurrent writer per conn and panics "concurrent write to websocket
-// connection" otherwise, so a conn that several goroutines broadcast to must
-// never reach the real write path - that would be its own data race, drowning
-// out the map race under test. After the first failure the conn's cached write
-// error short-circuits beginMessage before any shared writer state is touched,
-// which is what makes the concurrent calls read-only inside gorilla.
 func killConn(t *testing.T, conn *websocket.Conn, i int) {
 	t.Helper()
 	conn.Close()
@@ -115,8 +98,6 @@ func TestBroadcastIsSafeAgainstConcurrentBroadcastsAndRoomChurn(t *testing.T) {
 	rm := NewRoomManager()
 	all := make([]*Client, clientN)
 	for i, pair := range pairs {
-		// Every conn is dead, not half of them, for the gorilla reason in
-		// killConn: a live conn cannot take concurrent writes.
 		killConn(t, pair.server, i)
 		all[i] = &Client{Conn: pair.server, Room: room, PlayerID: "player", PlayerName: "Tester"}
 		rm.AddClient(all[i])
@@ -137,10 +118,6 @@ func TestBroadcastIsSafeAgainstConcurrentBroadcastsAndRoomChurn(t *testing.T) {
 		}()
 	}
 
-	// The churn goroutines are what keep the prune path hot: without something
-	// putting the dead clients back, the first broadcast would delete them all
-	// and every later one would find nothing to delete. Between them they cover
-	// all eight clients, so they overlap the fan-out completely.
 	for i := 0; i < churnN; i++ {
 		first, second := all[i], all[i+churnN]
 		wg.Add(1)
@@ -157,9 +134,6 @@ func TestBroadcastIsSafeAgainstConcurrentBroadcastsAndRoomChurn(t *testing.T) {
 
 	wg.Wait()
 
-	// Every conn is dead, so one quiet broadcast must leave the room empty.
-	// A fix that collected the dead clients but never deleted them would pass
-	// the race detector and fail here.
 	rm.Broadcast(room, Message{Type: "TRANSFER", Payload: map[string]interface{}{"notification": "settle"}})
 
 	rm.mu.RLock()

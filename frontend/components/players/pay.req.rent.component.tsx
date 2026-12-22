@@ -48,9 +48,6 @@ const PayRequestRent = ({
     "property" | "propertyGroup"
   > | null>(null);
 
-  // Utility rent is a function of the dice roll, which the user can still
-  // change on the confirmation screen. Recomputing it during render keeps the
-  // amount in step with the input instead of trailing it by one commit.
   const transactionDetails: TransactionDetails | null = selectedProperty
     ? {
         ...selectedProperty,
@@ -62,9 +59,6 @@ const PayRequestRent = ({
       }
     : null;
 
-  // Warning the user is a side effect, not state, so it stays in an effect --
-  // reading the players through an effect event so only a new roll or a new
-  // property re-triggers it, exactly as before.
   const warnOnInsufficientFunds = useEffectEvent(() => {
     if (!transactionDetails) return;
 
@@ -248,12 +242,6 @@ const PayRequestRent = ({
           <div className="space-y-4">
             <h3 className="text-lg">Updated Balances</h3>
             <div className="bg-gray-800 rounded-lg p-4 space-y-3">
-              {/* These are the balances AFTER the transaction, and the
-                  red/green was the only thing saying which of them went down.
-                  D2 promotes the pair to the money-direction tokens and adds
-                  the signed delta beside each -- the glyph belongs on the
-                  change, not on the balance, because the balance itself is
-                  not negative. */}
               <div className="flex justify-between">
                 <span>{balances.payingPlayerName}</span>
                 <span className={`text-money-out ${numeralFace}`}>

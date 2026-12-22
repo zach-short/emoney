@@ -1,9 +1,6 @@
 import { WebSocketPayload } from "@/types/payloads";
 import { toast } from "sonner";
 
-// ws - The WebSocket instance.
-// type - The type of message being sent.
-// payload - The payload to send.
 const sendWebSocketMessage = (
   ws: WebSocket | null,
   type:

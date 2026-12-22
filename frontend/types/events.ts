@@ -37,22 +37,18 @@ export interface PlayerKicked {
 // type, so a dropped frame here never loses a trade - the offer is in Mongo and
 // the next fetch finds it.
 
-// To the player the offer was made to.
 export interface OfferReceived {
   type: "OFFER_RECEIVED";
   notification: string;
   offer: Offer;
 }
 
-// To the player who made it - their own confirmation.
 export interface OfferSent {
   type: "OFFER_SENT";
   notification: string;
   offer: Offer;
 }
 
-// To both players when an offer is declined or withdrawn. `notification` is
-// written from each reader's side, so the two copies differ.
 export interface OfferResolved {
   type: "OFFER_RESOLVED";
   notification: string;
@@ -60,8 +56,6 @@ export interface OfferResolved {
   status: "DENIED";
 }
 
-// To the whole room when a trade settles. `notification` is the sentence the
-// event history also stores, minus the note.
 export interface OfferAccepted {
   type: "OFFER_ACCEPTED";
   notification: string;
@@ -70,21 +64,6 @@ export interface OfferAccepted {
   toPlayerId: string;
 }
 
-// The three the auction broadcasts (`backend/websocket/websocketManager.go`:
-// handleKickPlayer's AUCTION arm, handlePlaceBid, handleCloseAuction). Every
-// one of them carries `notification`, the prose the room reads; the rest of
-// each payload is what the panel needs in order to react without waiting for a
-// refetch.
-
-// Raised by an AUCTION kick, once, after PLAYER_KICKED and only when the
-// removed player actually held a deed. `lotCount` is how many deeds the whole
-// auction will run through. It is corrected as of PASSOFF.md row 27:
-// `models.Auction` now carries the same total, as `lotCount`, on the Room
-// document itself (`frontend/types/schema.ts`), which is what a client that
-// reloads mid-auction actually reads. The field here stays transient and
-// panel-facing code still does not read it -- it is redundant with the
-// broadcast's `notification` and `propertyId`, kept only because every other
-// arm of this union states what changed.
 export interface AuctionStarted {
   type: "AUCTION_STARTED";
   notification: string;
@@ -93,11 +72,6 @@ export interface AuctionStarted {
   lotCount: number;
 }
 
-// Raised by every accepted bid. This is the one broadcast the room handler
-// must NOT toast and must NOT refetch on (PLAN.md section 3, "Toast per bid"):
-// a lot can take twenty bids and each one reaches every client. The payload
-// carries the whole of the new high bid, which is what makes the no-refetch
-// path possible -- the panel applies it directly.
 export interface BidPlaced {
   type: "BID_PLACED";
   notification: string;

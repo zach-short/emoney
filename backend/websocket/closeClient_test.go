@@ -5,22 +5,6 @@ import (
 	"testing"
 )
 
-// These cover CloseClientByPlayerID, the force-close a kick uses to actually
-// remove someone, and SeatClient, which exists because that scan reads fields
-// the connection's own goroutine writes.
-//
-// They live beside broadcast_race_test.go and client_write_race_test.go rather
-// than in websocketManager_test.go for the reason those two do: Client.Conn is
-// a concrete *websocket.Conn with nothing to mock, so the conns here are real,
-// upgraded by the httptest.Server in wsPairs the same way handler.go upgrades a
-// player's. The money-handler tests next door never touch a socket.
-//
-// A closed conn refuses every later write - that is what killConn asserts and
-// what makes "was this conn closed?" observable at all without reading from the
-// peer side, whose reads wsPairs already drains into a channel.
-
-// kickRoom registers n clients in one room under the given player ids and
-// returns them in order.
 func kickRoom(t *testing.T, rm *RoomManager, room string, ids ...string) []*Client {
 	t.Helper()
 
@@ -63,11 +47,6 @@ func TestCloseClientByPlayerIDClosesOnlyTheTarget(t *testing.T) {
 }
 
 func TestCloseClientByPlayerIDLeavesTheRoomMapToTheOwningGoroutine(t *testing.T) {
-	// The close deliberately does not remove anything from rm.clients: the
-	// target's own reader goroutine is about to wake out of ReadJSON, run
-	// handler.go's defer and do the removal itself, along with the PLAYER_LEFT
-	// broadcast. Doing it here as well would double-broadcast that message, and
-	// would take rm.mu a second time from a goroutine already inside it.
 	const room = "KICK"
 
 	rm := NewRoomManager()
@@ -110,8 +89,6 @@ func TestCloseClientByPlayerIDIgnoresAnUnknownRoom(t *testing.T) {
 }
 
 func TestCloseClientByPlayerIDDoesNotCloseTheSamePlayerInAnotherRoom(t *testing.T) {
-	// One person can hold a seat in two rooms at once; a kick from one of them
-	// must not drop the other.
 	rm := NewRoomManager()
 	here := kickRoom(t, rm, "HERE", "alice")
 	elsewhere := kickRoom(t, rm, "THERE", "alice")
@@ -125,9 +102,6 @@ func TestCloseClientByPlayerIDDoesNotCloseTheSamePlayerInAnotherRoom(t *testing.
 }
 
 func TestCloseClientByPlayerIDRefusesTheEmptyPlayerID(t *testing.T) {
-	// Every connection carries PlayerID "" from the upgrade until its JOIN
-	// succeeds. Matching on it would close every unseated conn in the room -
-	// including, in a real room, browsers that are one frame away from joining.
 	const room = "KICK"
 
 	rm := NewRoomManager()
@@ -143,9 +117,6 @@ func TestCloseClientByPlayerIDRefusesTheEmptyPlayerID(t *testing.T) {
 }
 
 func TestCloseClientByPlayerIDClosesEverySessionOnePlayerHasOpen(t *testing.T) {
-	// A player with the room open on a phone and a laptop holds two conns under
-	// one id. A kick that closed the first one it found would leave the other
-	// live, and the kicked player would still be watching the game.
 	const room = "KICK"
 
 	rm := NewRoomManager()
@@ -161,14 +132,6 @@ func TestCloseClientByPlayerIDClosesEverySessionOnePlayerHasOpen(t *testing.T) {
 }
 
 func TestCloseClientByPlayerIDIsSafeAgainstSeatingBroadcastsAndRoomChurn(t *testing.T) {
-	// `go test -race` is the gate this test exists for, and it covers a race
-	// this feature introduced rather than found: until the kick, PlayerID was
-	// written once by the connection's own goroutine and never read by any
-	// other, so handler.go could assign it with no lock. CloseClientByPlayerID
-	// reads it from the *kicking* player's goroutine, which makes that
-	// assignment a data race on a string - a pointer and a length the runtime
-	// is entitled to let tear. SeatClient is the fix, and this is what proves
-	// it: seating, scanning, broadcasting and room churn all at once.
 	const (
 		room       = "RACE"
 		clientN    = 6
@@ -183,10 +146,6 @@ func TestCloseClientByPlayerIDIsSafeAgainstSeatingBroadcastsAndRoomChurn(t *test
 	}
 	clients := kickRoom(t, rm, room, ids...)
 
-	// Every conn is killed for the reason killConn's own comment gives:
-	// gorilla allows one concurrent writer per conn, so live conns under
-	// concurrent broadcasts would be their own race, drowning out the one
-	// under test.
 	for i, client := range clients {
 		killConn(t, client.Conn, i)
 	}
@@ -214,9 +173,6 @@ func TestCloseClientByPlayerIDIsSafeAgainstSeatingBroadcastsAndRoomChurn(t *test
 		}()
 	}
 
-	// The churn goroutine keeps clients arriving and leaving the map under the
-	// scan, which is what handler.go's disconnect defer does for real the
-	// moment a kicked conn closes.
 	wg.Add(1)
 	go func() {
 		defer wg.Done()

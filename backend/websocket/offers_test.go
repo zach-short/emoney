@@ -9,16 +9,6 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-// These cover the two trade handlers in offers.go and the pure rules beside
-// them. The same boundary as every other handler test in this package holds:
-// config.DB is a nil *mongo.Database in a test binary, so a payload the
-// validation accepts panics at config.DB.Client() rather than erroring, and
-// that panic is the only available signal that a value was accepted. Nothing
-// here proves that a valid accept moves the right money - that needs Mongo,
-// and there is none on this machine. What is proven: bad input is refused
-// before any read, and every rule that decides a settlement is pinned by a
-// test that bites when it is weakened.
-
 const (
 	roomHex  = "507f1f77bcf86cd799439011"
 	aliceHex = "507f1f77bcf86cd799439012"
@@ -30,9 +20,6 @@ const (
 	offerHex = "507f1f77bcf86cd799439031"
 )
 
-// validCreateOfferPayload is a CREATE_OFFER that gets as far as the first
-// Mongo call: Alice offers one deed and $100 for one of Bob's deeds. Each test
-// below changes exactly one thing.
 func validCreateOfferPayload() map[string]any {
 	return map[string]any{
 		"roomId":       roomHex,
@@ -64,8 +51,6 @@ func createOfferOutcome(t *testing.T, payload any) (err error, panicked bool) {
 	return err, false
 }
 
-// wantRejected asserts a payload was refused before the first Mongo call:
-// an error, and no panic.
 func wantRejected(t *testing.T, err error, panicked bool, want string) {
 	t.Helper()
 	if panicked {
@@ -74,16 +59,12 @@ func wantRejected(t *testing.T, err error, panicked bool, want string) {
 	wantErrContains(t, err, want)
 }
 
-// wantAccepted asserts a payload cleared validation: the handler reached the
-// nil config.DB and panicked there.
 func wantAccepted(t *testing.T, err error, panicked bool) {
 	t.Helper()
 	if !panicked {
 		t.Fatalf("expected the payload to be accepted and reach the database, got %v", err)
 	}
 }
-
-// --- handleCreateOffer: payload shape ---
 
 func TestCreateOfferRejectsNonObjectPayload(t *testing.T) {
 	err, panicked := createOfferOutcome(t, "not an object")
@@ -168,10 +149,6 @@ func TestCreateOfferRejectsAPropertyListedTwice(t *testing.T) {
 }
 
 func TestCreateOfferRejectsAPropertyOnBothSides(t *testing.T) {
-	// Offering Baltic and asking for Baltic back. The UI cannot compose this
-	// - each side picks from a different player's deeds - so it only arrives
-	// from a stale screen or a hand-built frame, and it has to be refused
-	// rather than settled as a no-op with a history row.
 	payload := validCreateOfferPayload()
 	payload["request"] = map[string]any{"properties": []any{deed1Hex}}
 
@@ -180,8 +157,6 @@ func TestCreateOfferRejectsAPropertyOnBothSides(t *testing.T) {
 }
 
 func TestCreateOfferRejectsAStringAmount(t *testing.T) {
-	// A number, like a bid and a purchase price - not the keypad string
-	// freeParking takes.
 	payload := validCreateOfferPayload()
 	payload["offer"] = map[string]any{"amount": "100"}
 
@@ -198,9 +173,6 @@ func TestCreateOfferRejectsAFractionalAmount(t *testing.T) {
 }
 
 func TestCreateOfferRejectsANegativeAmount(t *testing.T) {
-	// The cash write is one net $inc whose sign comes from which side is
-	// larger, so a negative amount on one side is indistinguishable from a
-	// positive one on the other - except that the player never agreed to it.
 	payload := validCreateOfferPayload()
 	payload["offer"] = map[string]any{"amount": float64(-50)}
 
@@ -233,10 +205,6 @@ func TestCreateOfferAcceptsANoteAtExactlyTheCap(t *testing.T) {
 }
 
 func TestCreateOfferCountsTheNoteInRunesNotBytes(t *testing.T) {
-	// 280 handshakes is 1120 bytes. The browser counts UTF-16 units, so this
-	// is 560 there and refused before it is sent; the server's cap is the
-	// looser of the two on purpose, so nothing the browser accepts is refused
-	// here. A byte-counted cap would refuse a 71-character note in emoji.
 	payload := validCreateOfferPayload()
 	payload["note"] = strings.Repeat("🤝", maxNoteLength)
 
@@ -245,10 +213,6 @@ func TestCreateOfferCountsTheNoteInRunesNotBytes(t *testing.T) {
 }
 
 func TestTheNoteCapIsTheNumberTheTextareaCarries(t *testing.T) {
-	// frontend/components/players/make-offer/make-offer.tsx sets maxLength
-	// on the note textarea to this same number. Nothing checks the two
-	// agree; this pins the server's half so a change here is a deliberate
-	// one that goes looking for the other.
 	if maxNoteLength != 280 {
 		t.Fatalf("maxNoteLength is %d, want 280 - change the textarea's maxLength with it", maxNoteLength)
 	}
@@ -264,8 +228,6 @@ func TestCreateOfferRejectsAnEmptyOffer(t *testing.T) {
 }
 
 func TestCreateOfferRejectsANoteOnlyOffer(t *testing.T) {
-	// A note with nothing tradeable beside it. Refused at the server, not
-	// only by the disabled Send button, because the server is the contract.
 	payload := validCreateOfferPayload()
 	payload["offer"] = map[string]any{}
 	payload["request"] = map[string]any{}
@@ -294,8 +256,6 @@ func TestCreateOfferAcceptsDeedsAlone(t *testing.T) {
 }
 
 func TestCreateOfferAcceptsAOneSidedRequest(t *testing.T) {
-	// Asking for something and offering nothing is an offer the other player
-	// may well accept - it is how "can I have Baltic?" is asked.
 	payload := validCreateOfferPayload()
 	payload["offer"] = map[string]any{}
 
@@ -347,9 +307,6 @@ func TestCreateOfferAcceptsACounter(t *testing.T) {
 }
 
 func TestCreateOfferRejectsBeforeReadingThePlayer(t *testing.T) {
-	// The ordering guard. Every rejection above is only reachable because
-	// offerRejection runs above the first Mongo call; if it ever slips below
-	// the player read, this test panics instead of erroring.
 	payload := validCreateOfferPayload()
 	payload["offer"] = map[string]any{}
 	payload["request"] = map[string]any{}
@@ -367,8 +324,6 @@ func TestCreateOfferAcceptsAValidPayload(t *testing.T) {
 }
 
 func TestParseTradeSideNeverReturnsANilPropertyList(t *testing.T) {
-	// A nil slice marshals as null and the browser's .length reads would
-	// throw. make, not var, on every path that returns a side.
 	for _, raw := range []any{nil, map[string]any{}, map[string]any{"amount": float64(5)}} {
 		side, err := parseTradeSide(raw, "offer")
 		if err != nil {
@@ -379,8 +334,6 @@ func TestParseTradeSideNeverReturnsANilPropertyList(t *testing.T) {
 		}
 	}
 }
-
-// --- handleRespondOffer: payload shape ---
 
 func validRespondPayload() map[string]any {
 	return map[string]any{
@@ -456,9 +409,6 @@ func TestRespondOfferRejectsANonStringResponse(t *testing.T) {
 }
 
 func TestRespondOfferRejectsAnUnrecognizedResponse(t *testing.T) {
-	// COUNTER is the plausible one: a counter is a CREATE_OFFER carrying
-	// counterOf, not a response, and a frame that sends it here must be told
-	// so rather than treated as any of the three.
 	for _, value := range []string{"COUNTER", "accept", "YES", ""} {
 		payload := validRespondPayload()
 		payload["response"] = value
@@ -489,8 +439,6 @@ func TestRespondOfferRejectsBeforeReadingTheOffer(t *testing.T) {
 	wantErrEqual(t, err, "invalid response: MAYBE")
 }
 
-// --- acceptRejection ---
-
 func pendingOffer() models.Offer {
 	return models.Offer{
 		ID:           mustObjectID(offerHex),
@@ -502,9 +450,6 @@ func pendingOffer() models.Offer {
 }
 
 func TestAcceptRejectionRefusesAnOfferThatIsNotPending(t *testing.T) {
-	// The double-tap, from the retry's point of view: the first frame
-	// settled it, the second re-reads and finds ACCEPTED. And every other
-	// answered state, which may not move anything either.
 	for _, status := range []models.OfferStatus{models.OfferAccepted, models.OfferDenied, models.OfferCountered} {
 		offer := pendingOffer()
 		offer.Status = status
@@ -515,9 +460,6 @@ func TestAcceptRejectionRefusesAnOfferThatIsNotPending(t *testing.T) {
 }
 
 func TestAcceptRejectionRefusesAnyoneButTheRecipient(t *testing.T) {
-	// The sender accepting their own offer on the recipient's behalf, and a
-	// third player accepting it for them. Both hold the room code; neither
-	// is the player the offer document names.
 	for _, who := range []string{aliceHex, carolHex} {
 		err := acceptRejection(pendingOffer(), mustObjectID(who))
 		wantErrEqual(t, err, "only the player this offer was made to can accept it")
@@ -537,8 +479,6 @@ func TestAcceptRejectionAcceptsTheRecipientOfAPendingOffer(t *testing.T) {
 		t.Fatalf("expected the recipient to be allowed to accept, got %v", err)
 	}
 }
-
-// --- tradePreconditions ---
 
 func alice() models.Player {
 	return models.Player{ID: mustObjectID(aliceHex), Name: "Alice", IsActive: true, Balance: 500}
@@ -560,8 +500,6 @@ func side(amount int, hexes ...string) models.TradeSide {
 	return models.TradeSide{Properties: ids, Amount: amount}
 }
 
-// tableDeeds is the room as the tests below see it: Alice holds Baltic and
-// Mediterranean, Bob holds Oriental.
 func tableDeeds() []models.Property {
 	return []models.Property{
 		deed(deed1Hex, "Baltic Avenue", mustObjectID(aliceHex)),
@@ -578,8 +516,6 @@ func TestTradePreconditionsAcceptsAValidTrade(t *testing.T) {
 }
 
 func TestTradePreconditionsRefusesARemovedSender(t *testing.T) {
-	// Board row 16, decided 2026-09-17: a removed player may not move money,
-	// and a trade moves it in both directions.
 	from := alice()
 	from.IsActive = false
 
@@ -596,9 +532,6 @@ func TestTradePreconditionsRefusesARemovedRecipient(t *testing.T) {
 }
 
 func TestTradePreconditionsRefusesADeedTheSenderDoesNotOwn(t *testing.T) {
-	// Alice offering Oriental, which is Bob's. Also the second of two offers
-	// naming the same deed, seen from the settlement's re-read: the first
-	// accept moved it, and this is the sentence the second responder gets.
 	err := tradePreconditions(alice(), bob(), side(0, deed2Hex), side(0), tableDeeds())
 	wantErrEqual(t, err, "Alice doesn't own Oriental Avenue")
 }
@@ -609,8 +542,6 @@ func TestTradePreconditionsRefusesADeedTheRecipientDoesNotOwn(t *testing.T) {
 }
 
 func TestTradePreconditionsRefusesADeedTheBankHolds(t *testing.T) {
-	// A bank-held deed has no playerId at all, which decodes as the zero
-	// ObjectID - never equal to a real player's.
 	deeds := tableDeeds()
 	deeds[0].PlayerID = bson.NilObjectID
 
@@ -619,8 +550,6 @@ func TestTradePreconditionsRefusesADeedTheBankHolds(t *testing.T) {
 }
 
 func TestTradePreconditionsRefusesADeedNotInTheRoom(t *testing.T) {
-	// Named on the offer, absent from the room-scoped read: another room's
-	// property id, or a document that no longer exists.
 	err := tradePreconditions(alice(), bob(), side(0, deed1Hex), side(0), []models.Property{})
 	wantErrEqual(t, err, "a property in this offer is not in this room")
 }
@@ -636,8 +565,6 @@ func TestTradePreconditionsRefusesARecipientWhoIsShort(t *testing.T) {
 }
 
 func TestTradePreconditionsChecksTheNetNotTheGross(t *testing.T) {
-	// $600 one way and $200 back moves $400. Alice holds $500. The gross
-	// check would refuse her; the trade the table would shake on clears.
 	err := tradePreconditions(alice(), bob(), side(600), side(200), tableDeeds())
 	if err != nil {
 		t.Fatalf("expected a net-affordable trade to clear, got %v", err)
@@ -652,8 +579,6 @@ func TestTradePreconditionsAcceptsAnExactBalance(t *testing.T) {
 }
 
 func TestTradePreconditionsChecksActivityBeforeOwnershipBeforeCash(t *testing.T) {
-	// A removed sender who also no longer holds the deed and cannot cover
-	// the cash: the first thing wrong is the thing they are told.
 	from := alice()
 	from.IsActive = false
 	deeds := tableDeeds()
@@ -668,9 +593,6 @@ func TestTradePreconditionsChecksActivityBeforeOwnershipBeforeCash(t *testing.T)
 }
 
 func TestTradePreconditionsLeavesDevelopedDeedsTradeable(t *testing.T) {
-	// Houses travel with the deed - see tradePreconditions on why. This pins
-	// that no rule was quietly added; reversing it is a deliberate change
-	// that comes here first.
 	deeds := tableDeeds()
 	deeds[0].DevelopmentLevel = 3
 	deeds[0].IsMortgaged = true
@@ -681,17 +603,6 @@ func TestTradePreconditionsLeavesDevelopedDeedsTradeable(t *testing.T) {
 	}
 }
 
-// --- offerClaims and claimRejection ---
-//
-// The claims are the writes that put a CREATE_OFFER in write conflict with a
-// concurrent kick (board row 34). No test here can show two real transactions
-// colliding, because that needs Mongo. No test here can show the handler still
-// makes the claims either, because they sit below its first Mongo call. What
-// these pin is the shape of the write. That is the part a well-meant edit can
-// break while every gate stays green.
-
-// playerDocumentFields is every field models.Player reads from a Player
-// document, by its bson name.
 func playerDocumentFields() map[string]bool {
 	fields := make(map[string]bool)
 	typ := reflect.TypeOf(models.Player{})
@@ -705,9 +616,6 @@ func playerDocumentFields() map[string]bool {
 }
 
 func TestOfferClaimsClaimBothPlayersTheOfferNames(t *testing.T) {
-	// Either player can be the one a concurrent kick removes. The banker can
-	// kick the recipient, or kick themselves mid-offer (D12). Claiming only
-	// one of them leaves the gap open for the other.
 	offer := pendingOffer()
 	claims := offerClaims(offer, "Alice", "Bob")
 	if len(claims) != 2 {
@@ -730,10 +638,6 @@ func TestOfferClaimsClaimBothPlayersTheOfferNames(t *testing.T) {
 }
 
 func TestOfferClaimsArePinnedToAnActivePlayerInThisRoom(t *testing.T) {
-	// The pin is what the create's reads just saw. It is defence in depth,
-	// not the mechanism: if a later edit moves the reads off the
-	// transaction's ctx, this is the clause that still refuses a player the
-	// kick has already marked gone.
 	offer := pendingOffer()
 	claims := offerClaims(offer, "Alice", "Bob")
 	for i, id := range []bson.ObjectID{offer.FromPlayerID, offer.ToPlayerID} {
@@ -745,13 +649,6 @@ func TestOfferClaimsArePinnedToAnActivePlayerInThisRoom(t *testing.T) {
 }
 
 func TestOfferClaimsWriteAValueOnlyThisOfferCarries(t *testing.T) {
-	// The load-bearing property. The claim only works if it really writes,
-	// and an update that leaves the document as it was changes nothing.
-	// Setting isActive: true on an active player, or any constant, would
-	// change the document at most once and then be a no-op on every offer
-	// after. The fix would still compile and pass every gate while guarding
-	// nothing. The offer's own id is new on every offer, so the claim always
-	// changes the document.
 	offer := pendingOffer()
 	another := pendingOffer()
 	another.ID = mustObjectID("507f1f77bcf86cd799439032")
@@ -771,9 +668,6 @@ func TestOfferClaimsWriteAValueOnlyThisOfferCarries(t *testing.T) {
 }
 
 func TestOfferClaimsWriteNoFieldTheGameReads(t *testing.T) {
-	// The claim must not change the game. It writes one field, and that
-	// field is not any field a Player document is read for, so no balance,
-	// banker flag or active flag can move because an offer was made.
 	for i, claim := range offerClaims(pendingOffer(), "Alice", "Bob") {
 		set, ok := claim.update["$set"].(bson.M)
 		if !ok || len(claim.update) != 1 || len(set) != 1 {
@@ -788,9 +682,6 @@ func TestOfferClaimsWriteNoFieldTheGameReads(t *testing.T) {
 }
 
 func TestClaimRejectionRefusesAPlayerTheClaimDidNotMatch(t *testing.T) {
-	// A claim that matched nothing found the player gone. It is the same
-	// refusal tradePreconditions gives from the read, so it says the same
-	// thing.
 	err := claimRejection("Bob", 0, 0)
 	wantErrEqual(t, err, "Bob is no longer in the game")
 
@@ -801,10 +692,6 @@ func TestClaimRejectionRefusesAPlayerTheClaimDidNotMatch(t *testing.T) {
 }
 
 func TestClaimRejectionRefusesAClaimThatChangedNothing(t *testing.T) {
-	// Matched, but nothing written. The write did not change the document,
-	// so it cannot be relied on to conflict with a concurrent kick. Saving
-	// the offer on top of it would silently bring back the gap the claim
-	// exists to close. Refused so that any regression fails loudly.
 	err := claimRejection("Bob", 1, 0)
 	wantErrEqual(t, err, "failed to hold Bob's place while saving the offer - try again")
 }
@@ -814,8 +701,6 @@ func TestClaimRejectionAcceptsAClaimThatWrote(t *testing.T) {
 		t.Fatalf("expected a claim that matched and wrote to clear, got %v", err)
 	}
 }
-
-// --- the copy ---
 
 func TestSideDescription(t *testing.T) {
 	deeds := deedsByID(tableDeeds())
@@ -861,10 +746,6 @@ func TestTradeNotificationArms(t *testing.T) {
 }
 
 func TestTradeRowsTakeTheTradeIcon(t *testing.T) {
-	// Every arm, with names and deeds chosen to trip the substring keys
-	// further down eventTypeFor: "Warehouse" carries "house", "Vincent"
-	// carries "sent", and "Park Place" is a real deed. The trade arm is first
-	// so none of that matters.
 	deeds := deedsByID([]models.Property{
 		deed(deed1Hex, "Park Place", mustObjectID(aliceHex)),
 		deed(deed2Hex, "Oriental Avenue", mustObjectID(bobHex)),
@@ -892,9 +773,6 @@ func TestTradeRowsTakeTheTradeIcon(t *testing.T) {
 }
 
 func TestTradeIconDoesNotStealExistingRows(t *testing.T) {
-	// The key is " traded " with spaces, so a name like "Traded" at the
-	// start of a sentence, or a purchase by a player called "Untraded", do
-	// not fall into the trade arm.
 	for text, want := range map[string]string{
 		"Untraded purchased Boardwalk from the Bank": "🏠",
 		"Alice just sent $50 to Bob for rent":        "💸",
@@ -947,10 +825,6 @@ func TestOfferResolvedCopyIsWrittenFromEachReadersSide(t *testing.T) {
 }
 
 func TestOfferCopySurvivesTheEmptyNotificationGuard(t *testing.T) {
-	// SendTo and Broadcast both drop a payload whose notification is empty,
-	// silently to the room. Every sentence an offer produces has to be
-	// non-empty even with blank names, or an offer could vanish on the wire
-	// while the database says it was made.
 	deeds := deedsByID(nil)
 	texts := []string{
 		offerReceivedNotification("", false),
@@ -965,8 +839,6 @@ func TestOfferCopySurvivesTheEmptyNotificationGuard(t *testing.T) {
 	texts = append(texts, a, b, c, d)
 	for i, text := range texts {
 		if i == 5 {
-			// tradeRecord("", "") is "" by construction; it is never sent with
-			// an empty notification because tradeNotification is never empty.
 			continue
 		}
 		if empty, hasField := emptyNotification(map[string]interface{}{"notification": text}); hasField && empty {

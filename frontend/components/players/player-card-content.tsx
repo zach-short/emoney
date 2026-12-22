@@ -28,25 +28,9 @@ import {
   DRAWER_HEIGHT_TALL,
 } from "../ui/drawer-sizes";
 
-// The Properties row is rendered twice -- once as the drawer trigger it has
-// always been, once as F1's popover trigger at `lg` -- so its classes live in
-// one constant and cannot drift apart. The display utility is deliberately NOT
-// in here: each call site adds its own, so which one wins at which width is
-// readable at the call site instead of resting on Tailwind's emission order.
-// `relative` holds Phase 6's deed wash, which is absolutely placed inside it.
 const PROPERTIES_ROW =
   "relative items-center justify-between w-full rounded-md px-1 transition-colors hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black";
 
-// The card's balance, counting to the server's value (DESIGN.md D5). All the
-// logic is in `hooks/use-count-up.ts`; this only paints what it returns.
-//
-// The tint is a wash BEHIND the number, not a text colour: the card is white
-// paper and the money tokens are tuned for a black ground (`globals.css`), so
-// green text on it would not read. D2 wants a sign glyph beside every money
-// colour; it is an arrow, not +/-, because a "-" beside a balance reads as a
-// negative balance (PLAN.md BD-11). Both are absolutely placed or zero-net
-// padding, so nothing in the fixed card moves. The wash appears at once and
-// only its fade-out is a transition, which reduced motion removes.
 const TINT_WASH = { in: "bg-money-in/25", out: "bg-money-out/25" } as const;
 const TINT_GLYPH = { in: "↑", out: "↓" } as const;
 
@@ -69,22 +53,11 @@ const BalanceFigure = ({ display, tint }: ReturnType<typeof useCountUp>) => {
           {TINT_GLYPH[tint.direction]}
         </span>
       )}
-      {/* Every frame goes through the one formatter (D3(a)). */}
       {formatMoney(display)}
     </span>
   );
 };
 
-// A deed changing hands (Phase 6 item 1), painted on the Properties row. The
-// logic is in `hooks/use-deed-change.ts`; this only paints what it returns.
-//
-// The count rolls: keyed on the change, so the numeral remounts and slides in
-// from the side it moved -- up from below, down from above. The row a deed
-// landed on carries a wash, greyscale because a deed is not money (D2 keeps
-// saturated colour for money direction). Both are transform and opacity only,
-// the wash is absolutely placed, and the numeral is in the tabular face, so
-// nothing in the fixed card moves. Reduced motion drops the roll and the fade,
-// and keeps the wash for its full hold.
 const DEED_ROLL = {
   up: "motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:duration-standard motion-safe:ease-out",
   down: "motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-2 motion-safe:duration-standard motion-safe:ease-out",
@@ -129,7 +102,6 @@ const PlayerDetails = ({
   allPlayers: Player[];
   currentPlayer: Player;
   roomId: string;
-  // F2's popover reads these; the card face itself does not (D6).
   offers: Offer[];
   onTransfer: (
     amount: string,
@@ -202,7 +174,6 @@ const PlayerDetails = ({
   // player's id so a slot reused for someone else snaps instead of counting
   // from one player's money to another's.
   const balance = useCountUp(player?.balance, player?.id);
-  // One per card, painted on both Properties rows below, keyed the same way.
   const deeds = useDeedChange(player?.properties, player?.id);
   const deedCount = player?.properties?.length || 0;
 
@@ -305,18 +276,6 @@ const PlayerDetails = ({
             />
           )}
         </div>
-        {/* F1 at `lg`, on another player's card only (D6).
-
-            Another player's Properties drawer is already a read-only deed
-            browser -- settled 2026-09-16, and `room.client.tsx` omits
-            `onManageProperties` for other players on purpose -- so at `lg` the
-            same row opens the deeds as a popover instead: one interaction to the
-            terms, with the room still behind them.
-
-            Your OWN row keeps the drawer at every width, deliberately. It opens
-            `ManageProperties`, which mortgages deeds and builds houses, and D6
-            excludes consequential actions from popovers by name -- that is why
-            F3 was parked. Reference gets a popover; action keeps its sheet. */}
         {!isOwnCard && (
           <DeedListPopover properties={player?.properties}>
             <button type="button" className={`${PROPERTIES_ROW} hidden lg:flex`}>

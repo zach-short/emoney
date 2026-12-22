@@ -46,11 +46,6 @@ const JoinRoomForm = () => {
 
   const { execute: checkPlayerExecute, loading: checkingPlayer } =
     usePublicAction(playerApi.getDetails, {
-      // GET /rooms/:code/players/:playerId answers { player, properties } --
-      // there is no `isValid` flag, so the old check read undefined and this
-      // branch never fired. Every returning player was sent to the
-      // create-a-player form, where the backend then refused them with "Name
-      // or color already taken": there was no way back into your own game.
       onSuccess(data) {
         if (data?.player?.id) {
           router.push(`/room/${formData.roomCode}`);
