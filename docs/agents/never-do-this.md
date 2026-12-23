@@ -12,7 +12,7 @@ The one-line rules are in `CLAUDE.md`. This file holds the full wording and the 
 
 ## Repo conventions
 
-- There is no per-language code standard in this repo yet. `docs/` holds only `AGENT-PRACTICES.md` (gitignored). Until a standard is written, the configs are the rule: `frontend/eslint.config.mjs`, `frontend/tsconfig.json`, and `gofmt` for Go. Follow them, and follow the house patterns in the file you are editing.
-- `docs/AGENT-PRACTICES.md` is the process standard, adapted to this repo on 2026-09-16. Do not ask how the flow works; it is written down. `HANDOFF.md` is what is true, `PASSOFF.md` is what is next.
-- `HANDOFF.md`, `PASSOFF.md` and `docs/AGENT-PRACTICES.md` are gitignored on purpose (`~/.config/git/ignore:4-6`, dated 2026-09-14).
+- There is no per-language code standard in this repo yet. Until a standard is written, the configs are the rule: `frontend/eslint.config.mjs`, `frontend/tsconfig.json`, and `gofmt` for Go. Follow them, and follow the house patterns in the file you are editing.
+- `HANDOFF.md` is what is true, `PASSOFF.md` is what is next.
+- `HANDOFF.md` and `PASSOFF.md` are gitignored on purpose (`~/.config/git/ignore:4-6`, dated 2026-09-14).
 - No drive-by fixes. Fix what the task is. Note anything else you find and raise it; do not fold it into an unrelated change, where it hides in the diff and in its review.

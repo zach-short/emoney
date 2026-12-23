@@ -2,16 +2,15 @@
 
 Monopoly-style money game. `frontend/` is Next.js (bun, in `frontend/` only). `backend/` is Go (Gin, gorilla websocket, MongoDB Atlas). No code standard doc exists: the configs are the rule (`frontend/eslint.config.mjs`, `frontend/tsconfig.json`, `gofmt`). Follow the house patterns in the file you edit.
 
-Before scoping, planning or building a feature, read `docs/AGENT-PRACTICES.md` (process standard). Read `HANDOFF.md` (what is true) first, every session. `PASSOFF.md` is what is next. All three are gitignored on purpose: never commit them, never list them in `git add`, never assume a clone has them.
+Read `HANDOFF.md` (what is true) first, every session. `PASSOFF.md` is what is next. Both are gitignored on purpose: never commit them, never list them in `git add`, never assume a clone has them.
 
 ## Rules that get broken
 
-- **Never run `git add -A` or `git add .`.** Several sessions share this checkout and only Zach knows which uncommitted file belongs to which. When work is ready and the gates are green: run `git status --short`, stage the exact files this session touched by name, commit them with a short all-lowercase message, then push. Never add a `Co-Authored-By:` trailer or a "Generated with" line, on a commit or a pull request.
+- **Never run `git add -A` or `git add .`.** Several sessions share this checkout and only Zach knows which uncommitted file belongs to which. When work is ready and the gates are green: run `git status --short`, stage the exact files this session touched by name, commit them with a short all-lowercase message, then push. 
 - **Run frontend gates from `frontend/`.** There is no root `package.json`.
 - **Read `gofmt`'s output, not its exit code.** The gate is `test -z "$(gofmt -l .)"`. `backend/models/roomModel.go` is listed as unformatted (2026-09-16).
 - **A green local `bun run build` can be wrong with no tell.** With the API env vars unset (normal locally) it bakes `localhost:8080` into the bundle. Verify on the deployed site, or run locally with `scripts/emoney dev`.
 - **The websocket contract is typed on the frontend only.** Nothing checks Go and TS agree. Change both sides in one commit and grep the other side for the literal before renaming any event.
-- **No drive-by fixes.** Note other findings and raise them. Do not fold them into an unrelated change.
 
 ## Gates
 
